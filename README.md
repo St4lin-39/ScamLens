@@ -1,40 +1,74 @@
-# ScamLens — Sprint 2
+# ScamLens — Sprint 3 (MVP)
 
-Aplicación de ciberseguridad preventiva para analizar enlaces de mensajes y códigos QR, detectar posibles suplantaciones de marcas y presentar un semáforo de riesgo.
+Aplicación móvil y web de ciberseguridad preventiva desarrollada en **Flutter + Supabase** bajo **Clean Architecture** y **`flutter_bloc`** para interceptar enlaces en mensajes SMS y códigos QR, desenmascarar acortadores, detectar suplantación de marcas (Levenshtein), bloquear amenazas confirmadas mediante Indicadores de Compromiso (IOCs), gestionar reportes comunitarios y auditar el historial de evaluaciones.
+
+---
 
 ## 1. Instalación y ejecución
 
-**Requisitos:** Git, Flutter SDK, Google Chrome, conexión a Internet y acceso a la configuración de Supabase del proyecto.
+**Requisitos:** Git, Flutter SDK, Google Chrome (o dispositivo Android físico) y conexión a Internet.
 
 ```bash
 git clone https://github.com/St4lin-39/ScamLens.git
 cd ScamLens
-git checkout sprint2
+git checkout sprint3
 cd scamlens
 flutter pub get
-flutter run -d chrome
 ```
 
-Para abrir el proyecto en un editor, abre la carpeta `ScamLens/scamlens` en VS Code o Android Studio.
+### Configuración opcional de Google Safe Browsing (US-10)
 
-La demostración de este sprint se realiza en **Chrome**. La ejecución y la expansión HTTP en Android no se han validado manualmente para esta entrega.
+ScamLens combina su catálogo propio en Supabase (`public.indicator_of_compromise`) con consultas en tiempo real a **Google Safe Browsing API**. Para habilitar la fuente externa sin exponer credenciales en Git, crea un archivo `scamlens/env.json` (ignorado en `.gitignore`):
 
-## 2. Registro e inicio de sesión
+```json
+{
+  "SAFE_BROWSING_API_KEY": "TU_API_KEY_DE_GOOGLE_SAFE_BROWSING"
+}
+```
 
-1. Al abrir la aplicación, inicia sesión con una cuenta existente o selecciona la opción de registro.
-2. Para registrarte, ingresa nombre, apellido, correo electrónico, contraseña y confirmación. La contraseña debe cumplir las condiciones indicadas por el formulario.
-3. Accede con el correo y la contraseña registrados. **Se requiere una cuenta para utilizar los analizadores.**
-4. Desde la pantalla principal puedes acceder a la lectura de QR, la sección de **Mensajes** y el perfil; también puedes cerrar sesión.
+Ejecuta la aplicación inyectando el archivo de variables:
 
-## 3. Analizar enlaces de mensajes
+```bash
+# En Chrome
+flutter run -d chrome --dart-define-from-file=env.json
 
-1. En la pantalla principal, entra a **Mensajes**.
-2. Pega un SMS con una o varias direcciones web y ejecuta el análisis.
-3. Revisa los enlaces extraídos, la URL normalizada, el semáforo (**verde, amarillo o rojo**), las evidencias y las etapas del procesamiento.
+# O en servidor web local (puerto personalizado)
+flutter run -d web-server --web-port=8090 --dart-define-from-file=env.json
 
-### Dominios oficiales del catálogo de Supabase
+# O en dispositivo Android conectado por USB
+flutter run -d <id-dispositivo> --dart-define-from-file=env.json
+```
 
-Estos son los 12 dominios registrados como marcas oficiales y activos en el catálogo:
+> Si ejecutas `flutter run -d chrome` sin `env.json`, la aplicación funciona igualmente utilizando el catálogo de IOCs y marcas oficiales almacenados en Supabase.
+
+### Verificación estática y suite de pruebas
+
+```bash
+flutter analyze
+flutter test
+```
+
+---
+
+## 2. Registro, inicio de sesión y navegación principal (Sprint 1)
+
+1. Al abrir la aplicación, inicia sesión (`Sign in`) con una cuenta existente o selecciona `Don't have an account? Sign up` para registrarte.
+2. Completa nombre, apellido, correo electrónico, contraseña (mínimo 6 caracteres) y confirmación. Tras crear la cuenta, serás redirigido al inicio de sesión.
+3. **Se requiere sesión autenticada** para utilizar los analizadores, enviar reportes comunitarios y sincronizar tu historial personal bajo políticas *Row Level Security (RLS)*.
+4. Desde la barra de navegación inferior (`BottomNavigationBar`) accedes a los 4 módulos del MVP:
+   - **`Scanner`**: Lector de códigos QR en tiempo real.
+   - **`Messages`**: Analizador anti-smishing de enlaces en mensajes SMS.
+   - **`History`**: Historial cronológico de escaneos y auditoría de reglas evaluadas (Sprint 3).
+   - **`Community / Profile`**: Resumen del perfil, acceso a **`Community Reports`** (Sprint 3) y cierre de sesión (`Sign out`).
+
+---
+
+## 3. Análisis de enlaces en SMS, códigos QR y Semáforo de Riesgo (Sprint 2)
+
+1. Entra a **`Messages`** para pegar un mensaje con uno o varios enlaces (`Analyze links`), o a **`Scanner`** para enfocar un código QR físico (generable en [QR Code Monkey](https://www.qrcode-monkey.com/es/)).
+2. Revisa la URL normalizada, el destino HTTP confirmado (en plataformas nativas cuando hay acortadores), el **semáforo de riesgo (`Green`, `Yellow`, `Red`)**, el detalle de evidencias (`Evaluation details`) y el progreso real de cada etapa (`Analysis stages`).
+
+### Dominios oficiales del catálogo de Supabase (`public.official_brand`)
 
 | Marca | Dominio oficial |
 |---|---|
@@ -51,57 +85,81 @@ Estos son los 12 dominios registrados como marcas oficiales y activos en el cat�
 | Google | `google.com` |
 | DaviPlata | `daviplata.com` |
 
-### Mensajes para probar el semáforo
+### Ejemplos para probar el semáforo y la detección heurística
 
-** Verde — Dominio oficial reconocido**
+**Verde — Dominio oficial reconocido (`Green · Recognized official domain`)**
+```text
+Review official services at https://www.microsoft.com or https://sucursalpersonas.bancolombia.com/login
+```
+
+**Amarillo — Dominio desconocido o señales de precaución (`Yellow · Caution`)**
+```text
+Check this order status at http://ejemplo-desconocido-2026.com/order?id=44
+```
+
+**Rojo — Posible suplantación de marca por Levenshtein (`Red · Possible impersonation`)**
+```text
+Urgent verification required at https://goog1e.com or https://seguridad.bancol0mbia.com/clave
+```
+
+---
+
+## 4. Novedades del Sprint 3 (Cierre del MVP)
+
+### 4.1 Buzón Comunitario de Reporte de Amenazas (US-09)
+
+Permite a cualquier usuario autenticado reportar enlaces sospechosos para alimentar colaborativamente la inteligencia de amenazas:
+
+- **Desde un análisis QR o SMS:** Cada enlace evaluado incluye el botón **`Report Threat`**, que abre el formulario prellenando la URL detectada y el texto original del SMS.
+- **Desde el perfil:** En **`Community / Profile`** → **`Community Reports`** puedes consultar el estado de tus reportes enviados (`PENDING`, `APPROVED`, `REJECTED`) o crear un reporte nuevo manualmente.
+- **Evidencia multimedia y seguridad:** Soporta adjuntar capturas de pantalla almacenadas de forma privada en Supabase Storage (`threat-report-evidence`) y registra el reporte en `public.threat_report` bajo RLS. Cuando un reporte es aprobado (`APPROVED`), un *trigger* en PostgreSQL publica automáticamente el indicador en `public.indicator_of_compromise` con fuente `COMMUNITY_VERIFIED`.
+
+### 4.2 Verificación y Bloqueo por Indicadores de Compromiso — IOCs (US-10)
+
+Contrasta cada enlace procesado (tanto la URL de entrada como el destino expandido) descomponiendo y canonizando candidatos de tipo **`URL`**, **`DOMAIN`** (jerarquía de subdominios hasta el dominio raíz, excluyendo *hostings* compartidos y marcas oficiales para evitar falsos positivos) e **`IP`**:
+
+1. **Fuente primaria rápida (`public.indicator_of_compromise` en Supabase):** Consulta indexada de baja latencia sobre amenazas confirmadas por la comunidad y *feeds* abiertos (`OPENPHISH`, `URLHAUS`, `COMMUNITY_VERIFIED`). Si hay coincidencia, aplica cortocircuito inmediato.
+2. **Fuente secundaria en tiempo real (`Google Safe Browsing API`):** Si el enlace no figura aún en la tabla propia y `SAFE_BROWSING_API_KEY` está configurada, consulta `threatMatches:find` (`SOCIAL_ENGINEERING`, `MALWARE`, `UNWANTED_SOFTWARE`).
+3. **Escalamiento y bloqueo:** Cualquier coincidencia con un IOC activo muestra el banner **`CONFIRMED THREAT BLOCKED (IOC)`** indicando el tipo de ataque y la fuente, fuerza el **Semáforo Rojo (`Red · Confirmed malicious threat`)** e inhabilita la apertura directa.
+
+**Mensajes seguros de prueba para US-10:**
 
 ```text
-Consulta los servicios de Microsoft en https://www.microsoft.com
+Test Supabase DOMAIN & IP IOCs: https://login.secure-verify-account.xyz/auth and http://198.51.100.42:8080/app.apk
 ```
 
 ```text
-Consulta información oficial de la DIAN en https://www.dian.gov.co
+Test Google Safe Browsing official test page: https://testsafebrowsing.appspot.com/s/phishing.html
 ```
 
-** Amarillo — Dominio no reconocido en el catálogo**
+### 4.3 Historial de Escaneos y Auditoría de Riesgo (US-11)
 
-```text
-Consulta este sitio de ejemplo: https://ejemplo-desconocido-2026.com
-```
+- **Persistencia transaccional automática:** Al finalizar cada análisis de URL en **`Scanner`** (`QR`) o **`Messages`** (`SMS`), ScamLens registra de forma asíncrona no bloqueante el escaneo en `public.scanning`, su veredicto y tiempo en milisegundos en `public.risk_test`, y cada regla evaluada en `public.heuristic_detail` mediante la función RPC `record_scan_with_details`.
+- **Orden cronológico LIFO (`History`):** Accesible desde la pestaña **`History`** de la barra inferior, mostrando primero los análisis más recientes con etiqueta de origen (`QR` o `SMS`), fecha/hora, URL evaluada y pastilla del semáforo (`GREEN`, `YELLOW`, `RED`).
+- **Filtros rápidos y limpieza:** Soporta filtrado instantáneo en memoria (`All`, `Only Dangerous`, `Caution`, `Only Safe`) y borrado completo del historial del usuario (`Clear history` con diálogo de confirmación y `ON DELETE CASCADE` en base de datos).
+- **Desglose de reglas (`Scan Details`):** Al tocar cualquier registro del historial se abre la vista de auditoría con el puntaje de riesgo (`Score/100`), el tiempo de procesamiento (`ms`), los metadatos del enlace y la lista detallada de reglas evaluadas (`Evaluated Rules`).
 
-** Rojo — Posible suplantación de una marca**
+---
 
-```text
-Verifica tu cuenta en https://goog1e.com
-```
+## 5. Resumen del MVP por Sprints y alcance técnico
 
-```text
-Consulta tu cuenta en https://micros0ft.com
-```
-
-Los ejemplos rojos son cadenas de prueba: no abras esos dominios.
-
-La clasificación depende del catálogo vigente y de las evidencias obtenidas. Un dominio oficial puede mostrarse en verde si no hay señales adicionales de riesgo ni incertidumbre crítica. **El verde no garantiza seguridad absoluta.**
-
-## 4. Escanear códigos QR
-
-1. Abre [QR Code Monkey](https://www.qrcode-monkey.com/es/) y selecciona **URL**.
-2. Introduce una de las direcciones de la tabla, crea un **QR estático** y descárgalo o muéstralo en otra pantalla.
-3. En ScamLens, abre la opción de escaneo QR y utiliza la cámara para leerlo.
-4. Comprueba la URL detectada, el semáforo, los detalles de la evaluación y las etapas del análisis.
-
-| Prueba | URL para generar el QR | Resultado esperado |
+| Sprint | Historias | Capacidades entregadas |
 |---|---|---|
-|  Verde | `https://www.microsoft.com` | Verde si el catálogo está vigente y no hay señales de riesgo |
-|  Amarillo | `https://ejemplo-desconocido-2026.com` | Amarillo por dominio desconocido |
-|  Rojo | `https://goog1e.com` | Rojo si se detecta la suplantación de Google |
+| **Sprint 1** | US-01 a US-03 | Registro, inicio de sesión persistente, resumen de perfil y cierre de sesión con Supabase Auth + RLS. |
+| **Sprint 2** | US-04 a US-08 | Escáner QR nativo, analizador de enlaces en SMS, normalización y expansión segura anti-SSRF de URLs, detección de suplantación por Levenshtein (`official_brand`) y Patrón Semáforo. |
+| **Sprint 3** | US-09 a US-11 | Buzón comunitario de amenazas con evidencia en Storage (`threat_report`), bloqueo híbrido por IOCs (`indicator_of_compromise` + Google Safe Browsing) e historial cronológico auditable (`scanning` + `risk_test` + `heuristic_detail`). |
 
-No es necesario abrir los enlaces para analizarlos.
+### Consideraciones de alcance y seguridad
 
-## 5. Alcance y limitaciones
+- **Expansión HTTP en navegadores:** Debido a las políticas CORS y restricciones de *sockets* del navegador, la expansión HTTP directa con fijado de IP (`PublicAddressPolicy`) opera en plataformas nativas (Android/iOS/Desktop) y se reporta explícitamente como no disponible cuando se ejecuta en Chrome, manteniendo intactas las verificaciones de Levenshtein, heurísticas locales e IOCs.
+- **Naturaleza preventiva:** Un resultado en **Verde** confirma que el dominio pertenece al catálogo oficial y no presenta alertas en los IOCs ni heurísticas locales evaluadas, pero **no garantiza seguridad absoluta** frente a compromisos internos de un sitio legítimo.
 
-El Sprint 2 incluye lectura de QR, extracción de enlaces de mensajes, normalización de URLs, intento de expansión de acortadores, detección de suplantación de marcas mediante Levenshtein, heurísticas locales, semáforo de riesgo y seguimiento de las etapas del análisis.
+---
 
-El análisis es **preventivo y basado en evidencias locales**: no inspecciona el contenido de los sitios ni consulta servicios externos de reputación.
+## Equipo de desarrollo
 
-La expansión HTTP segura de acortadores no está disponible en Chrome. La incorporación de verificaciones externas sería una mejora adicional; los flujos comprometidos para este sprint están implementados.
+- **Luis Fernando Soto**
+- **José David Libreros**
+- **Jhony Bolaños García**
+
+*Asignatura: Aplicaciones Móviles — Universidad Icesi*
