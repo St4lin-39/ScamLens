@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:scamlens/features/history/domain/entities/scan_history_entry.dart';
+import 'package:scamlens/features/history/domain/usecases/record_scan_history_usecase.dart';
 import 'package:scamlens/shared/url_processing/domain/usecases/process_url_usecase.dart';
 import 'package:scamlens/shared/url_processing/domain/entities/url_processing_result.dart';
 import 'package:smart_permission/smart_permission.dart';
@@ -69,6 +73,7 @@ class ScannerErrorState extends ScannerState {
 class ScannerBloc extends Bloc<ScannerEvent, ScannerState> {
   final ProcessUrlUseCase processUrlUseCase;
   final EvaluateUrlRiskUseCase _evaluateUrlRiskUseCase;
+  final RecordScanHistoryUseCase? recordScanHistoryUseCase;
   final _inFlight = <String, AnalysisJob<ScannerSuccessState>>{};
   int _revision = 0;
   String? _activeRaw;
@@ -77,6 +82,7 @@ class ScannerBloc extends Bloc<ScannerEvent, ScannerState> {
   ScannerBloc({
     required this.processUrlUseCase,
     EvaluateUrlRiskUseCase? evaluateUrlRiskUseCase,
+    this.recordScanHistoryUseCase,
   }) : _evaluateUrlRiskUseCase =
            evaluateUrlRiskUseCase ?? EvaluateUrlRiskUseCase(),
        super(ScannerInitialState()) {
@@ -172,8 +178,10 @@ class ScannerBloc extends Bloc<ScannerEvent, ScannerState> {
       job = _inFlight.putIfAbsent(
         raw,
         () => AnalysisJob((report) async {
+          final stopwatch = Stopwatch()..start();
           final result = await processUrlUseCase(raw, onProgress: report);
           final risk = _evaluateUrlRiskUseCase(result, onProgress: report);
+          stopwatch.stop();
           report(
             const AnalysisProgress(
               AnalysisStage.prepareResult,
@@ -185,6 +193,16 @@ class ScannerBloc extends Bloc<ScannerEvent, ScannerState> {
               result: result,
               riskEvaluation: risk,
             );
+            if (recordScanHistoryUseCase != null && result.isUrl) {
+              unawaited(
+                recordScanHistoryUseCase!(
+                  source: ScanSource.qr,
+                  processingResult: result,
+                  riskEvaluation: risk,
+                  processingTimeMs: stopwatch.elapsedMilliseconds,
+                ).catchError((_) {}),
+              );
+            }
             report(
               const AnalysisProgress(
                 AnalysisStage.prepareResult,

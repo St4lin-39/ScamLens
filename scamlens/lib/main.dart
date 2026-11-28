@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:scamlens/shared/url_risk/domain/usecases/evaluate_url_risk_usecase.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:scamlens/features/history/data/datasources/supabase_scan_history_datasource.dart';
+import 'package:scamlens/features/history/data/repositories/scan_history_repository_impl.dart';
+import 'package:scamlens/features/history/domain/repositories/scan_history_repository.dart';
+import 'package:scamlens/features/history/domain/usecases/clear_scan_history_usecase.dart';
+import 'package:scamlens/features/history/domain/usecases/get_scan_history_usecase.dart';
+import 'package:scamlens/features/history/domain/usecases/record_scan_history_usecase.dart';
 import 'package:scamlens/features/smishing/domain/services/sms_url_extractor.dart';
 import 'package:scamlens/features/smishing/domain/usecases/analyze_sms_usecase.dart';
 import 'package:scamlens/shared/brand_impersonation/data/datasources/supabase_official_brand_datasource.dart';
@@ -175,6 +181,28 @@ class MyApp extends StatelessWidget {
             extractor: context.read<SmsUrlExtractor>(),
             processUrlUseCase: context.read<ProcessUrlUseCase>(),
             evaluateUrlRiskUseCase: context.read<EvaluateUrlRiskUseCase>(),
+          ),
+        ),
+        RepositoryProvider<ScanHistoryRepository>(
+          create: (_) => ScanHistoryRepositoryImpl(
+            datasource: SupabaseScanHistoryDatasource(
+              client: Supabase.instance.client,
+            ),
+          ),
+        ),
+        RepositoryProvider<RecordScanHistoryUseCase>(
+          create: (context) => RecordScanHistoryUseCase(
+            repository: context.read<ScanHistoryRepository>(),
+          ),
+        ),
+        RepositoryProvider<GetScanHistoryUseCase>(
+          create: (context) => GetScanHistoryUseCase(
+            context.read<ScanHistoryRepository>(),
+          ),
+        ),
+        RepositoryProvider<ClearScanHistoryUseCase>(
+          create: (context) => ClearScanHistoryUseCase(
+            context.read<ScanHistoryRepository>(),
           ),
         ),
         RepositoryProvider<GetProfileUseCase>.value(value: getProfileUseCase),

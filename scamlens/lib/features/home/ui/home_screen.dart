@@ -15,6 +15,11 @@ import 'package:scamlens/features/home/ui/bloc/profile_bloc.dart';
 import 'package:scamlens/features/login/ui/screens/login_screen.dart';
 import 'package:scamlens/features/scanner/ui/bloc/scanner_bloc.dart';
 import 'package:scamlens/features/scanner/ui/screens/scanner_screen.dart';
+import 'package:scamlens/features/history/domain/usecases/clear_scan_history_usecase.dart';
+import 'package:scamlens/features/history/domain/usecases/get_scan_history_usecase.dart';
+import 'package:scamlens/features/history/domain/usecases/record_scan_history_usecase.dart';
+import 'package:scamlens/features/history/ui/bloc/history_bloc.dart';
+import 'package:scamlens/features/history/ui/screens/history_screen.dart';
 import 'package:scamlens/features/threat_report/ui/bloc/threat_report_bloc.dart';
 import 'package:scamlens/features/threat_report/ui/screens/my_threat_reports_screen.dart';
 import 'package:scamlens/theme/app_theme.dart';
@@ -238,18 +243,38 @@ class _HomeScreenView extends StatelessWidget {
         ),
       ),
       bottomNavigationBar: BottomNavigationBar(
+        type: BottomNavigationBarType.fixed,
         backgroundColor: AppColors.surface,
         selectedItemColor: AppColors.primary,
         unselectedItemColor: AppColors.textSecondary,
-        currentIndex: 2,
+        currentIndex: 3,
         onTap: (index) {
+          if (index == 2) {
+            final getHistory = _maybeRead<GetScanHistoryUseCase>(context);
+            final clearHistory = _maybeRead<ClearScanHistoryUseCase>(context);
+            if (getHistory == null || clearHistory == null) return;
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => BlocProvider(
+                  create: (_) => HistoryBloc(
+                    getScanHistoryUseCase: getHistory,
+                    clearScanHistoryUseCase: clearHistory,
+                  )..add(LoadScanHistoryEvent()),
+                  child: const HistoryScreen(),
+                ),
+              ),
+            );
+          }
           if (index == 1) {
+            final recordHistory = _maybeRead<RecordScanHistoryUseCase>(context);
             Navigator.push(
               context,
               MaterialPageRoute(
                 builder: (_) => BlocProvider(
                   create: (_) => SmishingBloc(
                     analyzeSmsUseCase: context.read<AnalyzeSmsUseCase>(),
+                    recordScanHistoryUseCase: recordHistory,
                   ),
                   child: const SmishingScreen(),
                 ),
@@ -257,6 +282,7 @@ class _HomeScreenView extends StatelessWidget {
             );
           }
           if (index == 0) {
+            final recordHistory = _maybeRead<RecordScanHistoryUseCase>(context);
             Navigator.push(
               context,
               MaterialPageRoute(
@@ -265,6 +291,7 @@ class _HomeScreenView extends StatelessWidget {
                     processUrlUseCase: context.read<ProcessUrlUseCase>(),
                     evaluateUrlRiskUseCase: context
                         .read<EvaluateUrlRiskUseCase>(),
+                    recordScanHistoryUseCase: recordHistory,
                   )..add(CheckCameraPermissionEvent()),
                   child: const ScannerScreen(),
                 ),
@@ -282,11 +309,23 @@ class _HomeScreenView extends StatelessWidget {
             label: 'Messages',
           ),
           BottomNavigationBarItem(
+            icon: Icon(Icons.history_rounded),
+            label: 'History',
+          ),
+          BottomNavigationBarItem(
             icon: Icon(Icons.shield_outlined),
             label: 'Community / Profile',
           ),
         ],
       ),
     );
+  }
+
+  static T? _maybeRead<T>(BuildContext context) {
+    try {
+      return context.read<T>();
+    } on ProviderNotFoundException {
+      return null;
+    }
   }
 }

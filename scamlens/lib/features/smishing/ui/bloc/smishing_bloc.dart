@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:scamlens/features/history/domain/entities/scan_history_entry.dart';
+import 'package:scamlens/features/history/domain/usecases/record_scan_history_usecase.dart';
 import 'package:scamlens/features/smishing/domain/entities/sms_analysis_result.dart';
 import 'package:scamlens/features/smishing/domain/usecases/analyze_sms_usecase.dart';
 
@@ -46,12 +50,16 @@ class SmishingError extends SmishingState {
 
 class SmishingBloc extends Bloc<SmishingEvent, SmishingState> {
   final AnalyzeSmsUseCase analyzeSmsUseCase;
+  final RecordScanHistoryUseCase? recordScanHistoryUseCase;
   final _inFlight = <String, AnalysisJob<SmsAnalysisResult>>{};
   int _revision = 0;
   String? _activeText;
   bool _closing = false;
 
-  SmishingBloc({required this.analyzeSmsUseCase}) : super(SmishingInitial()) {
+  SmishingBloc({
+    required this.analyzeSmsUseCase,
+    this.recordScanHistoryUseCase,
+  }) : super(SmishingInitial()) {
     on<AnalyzeSmsEvent>(_onAnalyzeSms);
     on<ResetSmishingEvent>((event, emit) {
       _revision++;
@@ -74,9 +82,27 @@ class SmishingBloc extends Bloc<SmishingEvent, SmishingState> {
     // Domain work is not cancelled; only the latest request may publish it.
     final pending = _inFlight.putIfAbsent(
       event.text,
-      () => AnalysisJob(
-        (report) => analyzeSmsUseCase(event.text, onProgress: report),
-      ),
+      () => AnalysisJob((report) async {
+        final stopwatch = Stopwatch()..start();
+        final analysis = await analyzeSmsUseCase(event.text, onProgress: report);
+        stopwatch.stop();
+        if (recordScanHistoryUseCase != null && analysis.urls.isNotEmpty) {
+          final seen = <String>{};
+          for (var i = 0; i < analysis.urls.length; i++) {
+            final urlItem = analysis.urls[i];
+            if (!urlItem.isUrl || !seen.add(urlItem.normalizedUrl)) continue;
+            unawaited(
+              recordScanHistoryUseCase!(
+                source: ScanSource.sms,
+                processingResult: urlItem,
+                riskEvaluation: analysis.riskEvaluations[i],
+                processingTimeMs: stopwatch.elapsedMilliseconds,
+              ).catchError((_) {}),
+            );
+          }
+        }
+        return analysis;
+      }),
     );
     bool isCurrent() => !_closing && revision == _revision && !emit.isDone;
     void progress(AnalysisProgressSnapshot snapshot) {
