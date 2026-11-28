@@ -29,6 +29,14 @@ import 'package:scamlens/features/auth/domain/usescases/sign_out_usecase.dart';
 import 'package:scamlens/features/login/ui/bloc/login_bloc.dart';
 import 'package:scamlens/features/login/ui/screens/login_screen.dart';
 import 'package:scamlens/features/register/ui/bloc/register_bloc.dart';
+import 'package:scamlens/features/threat_report/data/datasources/supabase_threat_report_datasource.dart';
+import 'package:scamlens/features/threat_report/data/datasources/supabase_threat_report_evidence_datasource.dart';
+import 'package:scamlens/features/threat_report/data/repositories/threat_report_evidence_repository_impl.dart';
+import 'package:scamlens/features/threat_report/data/repositories/threat_report_repository_impl.dart';
+import 'package:scamlens/features/threat_report/domain/usecases/get_my_reports_usecase.dart';
+import 'package:scamlens/features/threat_report/domain/usecases/submit_threat_report_usecase.dart';
+import 'package:scamlens/features/threat_report/domain/usecases/upload_threat_report_evidence_usecase.dart';
+import 'package:scamlens/features/threat_report/ui/bloc/threat_report_bloc.dart';
 import 'package:scamlens/theme/app_theme.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -64,12 +72,31 @@ Future<void> main() async {
   );
   final signOutUseCase = SignOutUseCase(authRepository);
 
+  final threatReportRepository = ThreatReportRepositoryImpl(
+    SupabaseThreatReportDatasource(client: supabaseClient),
+  );
+  final threatReportEvidenceRepository = ThreatReportEvidenceRepositoryImpl(
+    SupabaseThreatReportEvidenceDatasource(client: supabaseClient),
+  );
+  final submitThreatReport = SubmitThreatReportUseCase(
+    repository: threatReportRepository,
+  );
+  final getMyReports = GetMyReportsUseCase(threatReportRepository);
+  final uploadThreatReportEvidence = UploadThreatReportEvidenceUseCase(
+    repository: threatReportEvidenceRepository,
+  );
+
   runApp(
     MyApp(
       loginUseCase: loginUseCase,
       registerUseCase: registerUseCase,
       getProfileUseCase: getProfileUseCase,
       signOutUseCase: signOutUseCase,
+      createThreatReportBloc: () => ThreatReportBloc(
+        submitThreatReportUseCase: submitThreatReport,
+        getMyReportsUseCase: getMyReports,
+        uploadThreatReportEvidenceUseCase: uploadThreatReportEvidence,
+      ),
     ),
   );
 }
@@ -79,6 +106,7 @@ class MyApp extends StatelessWidget {
   final RegisterUseCase registerUseCase;
   final GetProfileUseCase getProfileUseCase;
   final SignOutUseCase signOutUseCase;
+  final ThreatReportBlocFactory createThreatReportBloc;
 
   const MyApp({
     super.key,
@@ -86,6 +114,7 @@ class MyApp extends StatelessWidget {
     required this.registerUseCase,
     required this.getProfileUseCase,
     required this.signOutUseCase,
+    required this.createThreatReportBloc,
   });
 
   @override
@@ -150,6 +179,9 @@ class MyApp extends StatelessWidget {
         ),
         RepositoryProvider<GetProfileUseCase>.value(value: getProfileUseCase),
         RepositoryProvider<SignOutUseCase>.value(value: signOutUseCase),
+        RepositoryProvider<ThreatReportBlocFactory>.value(
+          value: createThreatReportBloc,
+        ),
       ],
       child: MultiBlocProvider(
         providers: [

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:scamlens/components/url_expansion_details.dart';
 import 'package:scamlens/features/smishing/ui/bloc/smishing_bloc.dart';
+import 'package:scamlens/features/threat_report/ui/widgets/report_threat_button.dart';
 import 'package:scamlens/theme/app_theme.dart';
 import 'package:scamlens/components/risk_traffic_light.dart';
 import 'package:scamlens/components/analysis_progress_view.dart';
@@ -66,6 +67,7 @@ class _SmishingScreenState extends State<SmishingScreen> {
         child: BlocBuilder<SmishingBloc, SmishingState>(
           builder: (context, state) {
             final loading = state is SmishingLoading;
+            final offeredReportUrls = <String>{};
             return ListView(
               padding: const EdgeInsets.all(24),
               children: [
@@ -178,6 +180,12 @@ class _SmishingScreenState extends State<SmishingScreen> {
                             RiskTrafficLight(
                               evaluation: state.result.riskEvaluations[index],
                             ),
+                            if (reportableSourceUrl(url) case final source?)
+                              if (offeredReportUrls.add(url.normalizedUrl))
+                                ReportThreatButton(
+                                  url: source,
+                                  message: state.result.originalText,
+                                ),
 
                             UrlExpansionDetails(expansion: url.expansion),
                           ],

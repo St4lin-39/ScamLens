@@ -15,6 +15,8 @@ import 'package:scamlens/features/home/ui/bloc/profile_bloc.dart';
 import 'package:scamlens/features/login/ui/screens/login_screen.dart';
 import 'package:scamlens/features/scanner/ui/bloc/scanner_bloc.dart';
 import 'package:scamlens/features/scanner/ui/screens/scanner_screen.dart';
+import 'package:scamlens/features/threat_report/ui/bloc/threat_report_bloc.dart';
+import 'package:scamlens/features/threat_report/ui/screens/my_threat_reports_screen.dart';
 import 'package:scamlens/theme/app_theme.dart';
 import 'package:scamlens/shared/url_processing/domain/usecases/process_url_usecase.dart';
 
@@ -100,6 +102,8 @@ class _HomeScreenView extends StatelessWidget {
               }
 
               if (state is ProfileLoadedState) {
+                final createThreatReportBloc = context
+                    .watch<ThreatReportBlocFactory?>();
                 final profile = state.profile;
                 final initial = profile.name.isNotEmpty
                     ? profile.name[0].toUpperCase()
@@ -122,6 +126,25 @@ class _HomeScreenView extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         const ScamLensHeader(showProtectedBadge: true),
+                        if (createThreatReportBloc != null) ...[
+                          const SizedBox(height: 16),
+                          OutlinedButton.icon(
+                            onPressed: () {
+                              if (ModalRoute.of(context)?.isCurrent == false) {
+                                return;
+                              }
+                              Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) => MyThreatReportsScreen(
+                                    createBloc: createThreatReportBloc,
+                                  ),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.forum_outlined),
+                            label: const Text('Community Reports'),
+                          ),
+                        ],
                         const SizedBox(height: 28),
                         Container(
                           width: 92,

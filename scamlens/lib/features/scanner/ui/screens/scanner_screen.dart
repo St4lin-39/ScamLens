@@ -6,6 +6,7 @@ import 'package:scamlens/components/primary_button.dart';
 import 'package:scamlens/components/scamlens_header.dart';
 import 'package:scamlens/components/url_expansion_details.dart';
 import 'package:scamlens/features/scanner/ui/bloc/scanner_bloc.dart';
+import 'package:scamlens/features/threat_report/ui/widgets/report_threat_button.dart';
 import 'package:scamlens/theme/app_theme.dart';
 import 'package:scamlens/components/risk_traffic_light.dart';
 import 'package:scamlens/components/analysis_progress_view.dart';
@@ -361,6 +362,8 @@ class _ScannerScreenState extends State<ScannerScreen> {
                       IocThreatBanner(iocCheck: state.result.iocCheck),
                     if (state.isUrl)
                       RiskTrafficLight(evaluation: state.riskEvaluation),
+                    if (reportableSourceUrl(state.result) case final url?)
+                      ReportThreatButton(url: url),
                     if (state.isUrl)
                       UrlExpansionDetails(expansion: state.result.expansion),
                   ],
