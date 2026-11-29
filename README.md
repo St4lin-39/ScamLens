@@ -1,12 +1,12 @@
-# ScamLens — Sprint 3 (MVP)
+# ScamLens — Entrega final del Sprint 3
 
-Aplicación móvil y web de ciberseguridad preventiva desarrollada en **Flutter + Supabase** bajo **Clean Architecture** y **`flutter_bloc`** para interceptar enlaces en mensajes SMS y códigos QR, desenmascarar acortadores, detectar suplantación de marcas (Levenshtein), bloquear amenazas confirmadas mediante Indicadores de Compromiso (IOCs), gestionar reportes comunitarios y auditar el historial de evaluaciones.
+ScamLens es una aplicación móvil y web de ciberseguridad preventiva desarrollada en **Flutter + Supabase**. Su objetivo es ayudar al usuario a decidir si debe abrir un enlace antes de exponerse a phishing, smishing o suplantación de marcas. Analiza enlaces en mensajes SMS pegados por el usuario y en códigos QR escaneados, explica las señales de riesgo y bloquea la apertura desde la aplicación cuando encuentra una amenaza confirmada.
 
 ---
 
 ## 1. Instalación y ejecución
 
-**Requisitos:** Git, Flutter SDK, Google Chrome (o dispositivo Android físico) y conexión a Internet.
+Se requiere Git, Flutter SDK con Dart compatible con `^3.13.5`, Chrome o un entorno Android configurado y conexión a Internet para los servicios del backend. Ejecuta los comandos de Flutter desde `scamlens/`.
 
 ```bash
 git clone https://github.com/St4lin-39/ScamLens.git
@@ -26,11 +26,14 @@ ScamLens combina su catálogo propio en Supabase (`public.indicator_of_compromis
 }
 ```
 
-Ejecuta la aplicación inyectando el archivo de variables:
+Puedes ejecutar la aplicación con el archivo de ejemplo o pasar el valor directamente mediante `--dart-define`. Sustituye el marcador por tu clave en tu entorno local.
 
 ```bash
 # En Chrome
 flutter run -d chrome --dart-define-from-file=env.json
+
+# Alternativa con un valor de ejemplo
+flutter run -d chrome --dart-define=SAFE_BROWSING_API_KEY=CLAVE_DE_EJEMPLO
 
 # O en servidor web local (puerto personalizado)
 flutter run -d web-server --web-port=8090 --dart-define-from-file=env.json
@@ -46,6 +49,12 @@ flutter run -d <id-dispositivo> --dart-define-from-file=env.json
 ```bash
 flutter analyze
 flutter test
+```
+
+Para generar un APK release en una ejecución futura, usa el siguiente comando desde `scamlens/`. El artefacto queda en `build/app/outputs/flutter-apk/app-release.apk`.
+
+```bash
+flutter build apk --release --dart-define-from-file=env.json
 ```
 
 ---
@@ -67,6 +76,7 @@ flutter test
 
 1. Entra a **`Messages`** para pegar un mensaje con uno o varios enlaces (`Analyze links`), o a **`Scanner`** para enfocar un código QR físico (generable en [QR Code Monkey](https://www.qrcode-monkey.com/es/)).
 2. Revisa la URL normalizada, el destino HTTP confirmado (en plataformas nativas cuando hay acortadores), el **semáforo de riesgo (`Green`, `Yellow`, `Red`)**, el detalle de evidencias (`Evaluation details`) y el progreso real de cada etapa (`Analysis stages`).
+3. La evaluación combina señales como el esquema HTTP, las direcciones IP y los dominios sospechosos con el catálogo de marcas oficiales. La comparación por distancia de Levenshtein ayuda a identificar dominios que imitan a una marca mediante cambios pequeños en el nombre.
 
 ### Dominios oficiales del catálogo de Supabase (`public.official_brand`)
 
@@ -112,15 +122,16 @@ Permite a cualquier usuario autenticado reportar enlaces sospechosos para alimen
 
 - **Desde un análisis QR o SMS:** Cada enlace evaluado incluye el botón **`Report Threat`**, que abre el formulario prellenando la URL detectada y el texto original del SMS.
 - **Desde el perfil:** En **`Community / Profile`** → **`Community Reports`** puedes consultar el estado de tus reportes enviados (`PENDING`, `APPROVED`, `REJECTED`) o crear un reporte nuevo manualmente.
-- **Evidencia multimedia y seguridad:** Soporta adjuntar capturas de pantalla almacenadas de forma privada en Supabase Storage (`threat-report-evidence`) y registra el reporte en `public.threat_report` bajo RLS. Cuando un reporte es aprobado (`APPROVED`), un *trigger* en PostgreSQL publica automáticamente el indicador en `public.indicator_of_compromise` con fuente `COMMUNITY_VERIFIED`.
+- **Evidencia opcional.** El formulario admite una captura JPEG o PNG de hasta 5 MiB en el bucket privado `threat-report-evidence` de Supabase Storage. Los reportes se guardan en `public.threat_report` bajo RLS.
+- **Validación administrativa.** En el editor de tablas de Supabase Dashboard, un administrador revisa la URL, el mensaje y la evidencia disponible. Los reportes empiezan en `PENDING` y el administrador cambia su estado a `APPROVED` o `REJECTED`. Al aprobar un reporte, un *trigger* registra automáticamente su URL como IOC activo de fuente `COMMUNITY_VERIFIED` o conserva el indicador activo existente. Si la publicación falla, PostgreSQL revierte la aprobación.
 
 ### 4.2 Verificación y Bloqueo por Indicadores de Compromiso — IOCs (US-10)
 
 Contrasta cada enlace procesado (tanto la URL de entrada como el destino expandido) descomponiendo y canonizando candidatos de tipo **`URL`**, **`DOMAIN`** (jerarquía de subdominios hasta el dominio raíz, excluyendo *hostings* compartidos y marcas oficiales para evitar falsos positivos) e **`IP`**:
 
-1. **Fuente primaria rápida (`public.indicator_of_compromise` en Supabase):** Consulta indexada de baja latencia sobre amenazas confirmadas por la comunidad y *feeds* abiertos (`OPENPHISH`, `URLHAUS`, `COMMUNITY_VERIFIED`). Si hay coincidencia, aplica cortocircuito inmediato.
+1. **Catálogo de Supabase (`public.indicator_of_compromise`).** Busca coincidencias activas entre los indicadores registrados, entre ellos los de fuente `OPENPHISH`, `URLHAUS` y `COMMUNITY_VERIFIED`. Si hay coincidencia, termina la búsqueda.
 2. **Fuente secundaria en tiempo real (`Google Safe Browsing API`):** Si el enlace no figura aún en la tabla propia y `SAFE_BROWSING_API_KEY` está configurada, consulta `threatMatches:find` (`SOCIAL_ENGINEERING`, `MALWARE`, `UNWANTED_SOFTWARE`).
-3. **Escalamiento y bloqueo:** Cualquier coincidencia con un IOC activo muestra el banner **`CONFIRMED THREAT BLOCKED (IOC)`** indicando el tipo de ataque y la fuente, fuerza el **Semáforo Rojo (`Red · Confirmed malicious threat`)** e inhabilita la apertura directa.
+3. **Escalamiento y bloqueo.** Una coincidencia confirmada muestra el banner **`CONFIRMED THREAT BLOCKED (IOC)`**, indica el tipo de amenaza y la fuente que devolvió la coincidencia, fuerza el **Semáforo Rojo (`Red · Confirmed malicious threat`)** e inhabilita la apertura directa desde el análisis. Las coincidencias atribuidas a Google Safe Browsing corresponden a respuestas de su API.
 
 **Mensajes seguros de prueba para US-10:**
 
@@ -149,7 +160,62 @@ Test Google Safe Browsing official test page: https://testsafebrowsing.appspot.c
 | **Sprint 2** | US-04 a US-08 | Escáner QR nativo, analizador de enlaces en SMS, normalización y expansión segura anti-SSRF de URLs, detección de suplantación por Levenshtein (`official_brand`) y Patrón Semáforo. |
 | **Sprint 3** | US-09 a US-11 | Buzón comunitario de amenazas con evidencia en Storage (`threat_report`), bloqueo híbrido por IOCs (`indicator_of_compromise` + Google Safe Browsing) e historial cronológico auditable (`scanning` + `risk_test` + `heuristic_detail`). |
 
-### Consideraciones de alcance y seguridad
+## 6. Arquitectura, tecnologías y modelo de datos
+
+La aplicación sigue **Clean Architecture**. El dominio contiene entidades, casos de uso y contratos de repositorios. La capa de datos implementa los repositorios y el acceso a Supabase y a servicios HTTP. La interfaz Flutter usa **BLoC** (`bloc` y `flutter_bloc`) para procesar eventos y representar estados de autenticación, análisis, reportes e historial.
+
+```text
+ScamLens/
+├── README.md
+└── scamlens/
+    ├── android/                   # Configuración del APK
+    ├── assets/                    # Recursos de la aplicación
+    ├── lib/
+    │   ├── main.dart               # Inicio y composición de dependencias
+    │   ├── features/               # Auth, login, register, home, scanner,
+    │   │                           # smishing, threat_report e history
+    │   ├── shared/                 # URLs, riesgo, marcas, IOCs y progreso
+    │   └── components/, core/, theme/
+    ├── supabase/migrations/        # Esquema y políticas del backend
+    └── test/                       # Pruebas automatizadas
+```
+
+El cliente utiliza Dart, Flutter, `mobile_scanner` para QR, `image_picker` para imágenes, paquetes de permisos, `http` y `supabase_flutter`. **Supabase** proporciona Auth para las cuentas y sesiones, PostgreSQL para los datos y Storage para la evidencia privada. Las políticas **Row Level Security (RLS)** restringen el acceso según la sesión y la propiedad de los datos. Los usuarios autenticados pueden consultar los catálogos activos de marcas e indicadores.
+
+| Entidad | Datos y relaciones |
+|---|---|
+| `auth.users` y `public.user` | Identidad en Supabase Auth y perfil asociado por ID. |
+| `public.official_brand` | Marcas activas y dominios oficiales para evaluar suplantaciones. |
+| `public.indicator_of_compromise` | Indicadores de URL, dominio o IP, con tipo de ataque, fuente y estado activo. |
+| `public.threat_report` | Reportes por usuario con URL, mensaje opcional, referencia opcional a evidencia privada y estado de revisión. |
+| `public.scanning` | Escaneos por usuario con origen QR o SMS y datos del enlace analizado. |
+| `public.risk_test` | Resultado, puntaje y duración de la evaluación asociada a un escaneo. |
+| `public.heuristic_detail` | Evidencias de reglas evaluadas, asociadas a una evaluación y, cuando corresponde, a una marca. |
+
+## 7. Entrega e instalación para evaluadores
+
+| Dato | Entrega |
+|---|---|
+| Aplicación | ScamLens |
+| Versión y build | `3.0.0+3` |
+| Package ID | `icesi.edu.co.scamlens` |
+| Rama | `sprint3` |
+| APK release | 69.5 MB |
+| Pruebas automatizadas | 771 aprobadas en la última ejecución de la entrega |
+| Validación funcional | Exitosa en un dispositivo Android físico |
+| Distribución | Firebase App Distribution |
+
+1. Abre desde un dispositivo Android la invitación que el equipo proporciona por un canal privado.
+2. Inicia sesión con la cuenta de Google que usarás para aceptar la invitación y descarga el APK de ScamLens `3.0.0+3`.
+3. Abre el APK. Si Android lo solicita, permite la instalación desde la aplicación que abrió el archivo. Luego abre ScamLens y crea una cuenta o inicia sesión.
+
+Firebase se usa exclusivamente para distribuir el APK. Supabase sigue siendo el backend de ScamLens.
+
+## 8. Consideraciones de alcance y seguridad
+
+- **Firma del APK.** El build release usa la firma de depuración de Android para fines académicos.
+- **Clave de Google Safe Browsing.** `--dart-define` y `--dart-define-from-file` incorporan la clave al cliente. Una clave incluida en el APK puede extraerse y no constituye un secreto protegido.
+- **Cobertura de la verificación.** Google Safe Browsing depende de la configuración y de la disponibilidad de red. El análisis puede seguir con las fuentes disponibles y las heurísticas locales.
 
 - **Expansión HTTP en navegadores:** Debido a las políticas CORS y restricciones de *sockets* del navegador, la expansión HTTP directa con fijado de IP (`PublicAddressPolicy`) opera en plataformas nativas (Android/iOS/Desktop) y se reporta explícitamente como no disponible cuando se ejecuta en Chrome, manteniendo intactas las verificaciones de Levenshtein, heurísticas locales e IOCs.
 - **Naturaleza preventiva:** Un resultado en **Verde** confirma que el dominio pertenece al catálogo oficial y no presenta alertas en los IOCs ni heurísticas locales evaluadas, pero **no garantiza seguridad absoluta** frente a compromisos internos de un sitio legítimo.
