@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:scamlens/shared/analysis_progress/domain/analysis_progress.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -89,8 +91,80 @@ void main() {
     return bloc;
   }
 
+  testWidgets('QR truncates long links and copies the exact scanned URL', (
+    tester,
+  ) async {
+    final url = 'https://example.com/${'long-path/' * 60}?utm_source=qr';
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    await open(
+      tester,
+      UrlProcessingResult(
+        contentRaw: url,
+        normalizedUrl: url.split('?').first,
+        isUrl: true,
+        wasShortened: false,
+      ),
+    );
+    final link = find.text(url);
+    expect(link, findsOneWidget);
+    expect(tester.widget<Text>(link).maxLines, 2);
+    expect(tester.widget<Text>(link).overflow, TextOverflow.ellipsis);
+    final paragraph = find.descendant(
+      of: link,
+      matching: find.byType(RichText),
+    );
+    expect(
+      tester.renderObject<RenderParagraph>(paragraph).didExceedMaxLines,
+      isTrue,
+    );
+    expect(find.text(url.split('?').first), findsNothing);
+    expect(find.text('Open link'), findsNothing);
+    await tester.tap(find.byTooltip('Copy detected link'));
+    await tester.pumpAndSettle();
+    expect(copied, url);
+    expect(find.text('Link copied.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('QR merges an equivalent confirmed destination', (tester) async {
+    await open(
+      tester,
+      UrlProcessingResult(
+        contentRaw: 'https://BIT.LY',
+        normalizedUrl: 'https://bit.ly/',
+        isUrl: true,
+        wasShortened: true,
+        expansion: UrlExpansionResult(
+          status: UrlExpansionStatus.resolved,
+          redirectCount: 1,
+          verifiedDestination: 'https://bit.ly/',
+          lastHttpStatus: 200,
+        ),
+      ),
+    );
+    expect(find.text('Detected link'), findsOneWidget);
+    expect(find.text('https://BIT.LY'), findsOneWidget);
+    expect(find.text('Final destination'), findsNothing);
+    expect(find.byIcon(Icons.copy_outlined), findsOneWidget);
+    expect(
+      find.text('Some security checks could not be completed.'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets(
-    'QR confirmed destination stays in existing card and details reset closed',
+    'QR confirmed destination stays in existing card without processing details',
     (tester) async {
       final result = UrlProcessingResult(
         contentRaw: 'https://BIT.LY/a',
@@ -107,21 +181,15 @@ void main() {
       final bloc = await open(tester, result);
       expect((bloc.state as ScannerSuccessState).result, same(result));
       expect(find.byType(MobileScanner), findsOneWidget);
-      expect(find.text('Detected QR content:'), findsOneWidget);
-      expect(find.text('Normalized URL:'), findsOneWidget);
-      expect(find.text('Confirmed HTTP destination:'), findsOneWidget);
+      expect(find.text('Original link'), findsOneWidget);
+      expect(find.text(result.contentRaw), findsOneWidget);
+      expect(find.text(result.normalizedUrl), findsNothing);
+      expect(find.text('Final destination'), findsOneWidget);
       expect(find.text('https://destination.example/path'), findsOneWidget);
       expect(find.text('Unmasked real destination:'), findsNothing);
       expect(find.text('HTTP status: 200'), findsNothing);
-      await tester.ensureVisible(find.text('Processing details'));
-      await tester.tap(find.text('Processing details'));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Status: Destination confirmed via HTTP'),
-        findsOneWidget,
-      );
-      expect(find.text('Redirects: 2'), findsOneWidget);
-      expect(find.text('HTTP status: 200'), findsOneWidget);
+      expect(find.text('Processing details'), findsNothing);
+      expect(find.text('Analysis stages'), findsNothing);
       await tester.ensureVisible(find.text('SCAN ANOTHER QR'));
       await tester.tap(find.text('SCAN ANOTHER QR'));
       await tester.pumpAndSettle();
@@ -168,15 +236,22 @@ void main() {
           expansion: expansion,
         ),
       );
-      expect(find.text('SHORTENER DETECTED'), findsOneWidget);
-      expect(find.text('Confirmed HTTP destination:'), findsNothing);
+      expect(
+        find.text('The final destination could not be verified.'),
+        findsOneWidget,
+      );
+      if (status == UrlExpansionStatus.blocked) {
+        expect(
+          find.text('The destination check was blocked for security reasons.'),
+          findsOneWidget,
+        );
+        expect(find.text('Link blocked'), findsNothing);
+      }
+      expect(find.text('Final destination'), findsNothing);
       expect(find.text(announced), findsNothing);
       expect(find.textContaining('Status:'), findsNothing);
-      await tester.ensureVisible(find.text('Processing details'));
-      await tester.tap(find.text('Processing details'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Status:'), findsOneWidget);
-      expect(find.text(announced), findsNothing);
+      expect(find.text('Processing details'), findsNothing);
+      expect(find.text('Analysis stages'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   }
@@ -193,9 +268,13 @@ void main() {
         wasShortened: true,
       ),
     );
-    expect(find.text('SHORTENER DETECTED'), findsOneWidget);
-    expect(find.text('Normalized URL:'), findsOneWidget);
-    expect(find.text('Confirmed HTTP destination:'), findsNothing);
+    expect(
+      find.text('The final destination could not be verified.'),
+      findsOneWidget,
+    );
+    expect(find.text('Detected link'), findsOneWidget);
+    expect(find.text('https://bit.ly/a'), findsOneWidget);
+    expect(find.text('Final destination'), findsNothing);
     expect(find.text('Processing details'), findsNothing);
     expect(tester.takeException(), isNull);
   });

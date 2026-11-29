@@ -8,6 +8,7 @@ import 'package:scamlens/features/auth/domain/usescases/get_profile_usecase.dart
 import 'package:scamlens/features/auth/domain/usescases/sign_out_usecase.dart';
 
 import 'package:flutter/material.dart';
+import 'package:scamlens/components/detected_links.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -93,13 +94,10 @@ void main() {
   testWidgets('initial state and empty input validation', (tester) async {
     await open(tester);
     expect(find.text('SMS Links'), findsOneWidget);
-    expect(find.byType(SelectableText), findsNothing);
+    expect(find.byType(DetectedLinks), findsNothing);
     await tester.tap(find.text('Analyze links'));
     await tester.pump();
-    expect(
-      find.text('Enter an SMS message to analyze.'),
-      findsOneWidget,
-    );
+    expect(find.text('Enter an SMS message to analyze.'), findsOneWidget);
   });
   testWidgets('manual message with no URLs and reset', (tester) async {
     await open(tester);
@@ -133,121 +131,106 @@ void main() {
     await tester.ensureVisible(find.text('Link 3'));
     await tester.pumpAndSettle();
     final urls = tester
-        .widgetList<SelectableText>(find.byType(SelectableText))
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byType(DetectedLinks),
+            matching: find.byWidgetPredicate(
+              (widget) => widget is Text && widget.maxLines == 2,
+            ),
+          ),
+        )
         .map((w) => w.data)
         .toList();
     expect(urls, [
       'https://example.com/a',
-      'https://example.com/a',
-      'https://bit.ly/demo',
       'https://bit.ly/demo',
       'https://example.com/destination',
       'https://example.com/a',
-      'https://example.com/a',
     ]);
     expect(find.textContaining('Cannot confirm'), findsNothing);
-    expect(find.text('Confirmed HTTP destination:'), findsOneWidget);
-    expect(find.text('Processing details'), findsNWidgets(3));
-    expect(find.textContaining('Status:'), findsNothing);
-    await tester.ensureVisible(find.text('Processing details').at(1));
-    await tester.tap(find.text('Processing details').at(1));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Status: Destination confirmed via HTTP'),
-      findsOneWidget,
-    );
-    expect(find.text('HTTP status: 200'), findsOneWidget);
-    expect(find.text('Status: Expansion not requested'), findsNothing);
-    for (final word in [
-      'Safe',
-      'Malicious',
-      'Confirmed phishing',
-    ]) {
+    expect(find.text('Final destination'), findsOneWidget);
+    expect(find.text('Processing details'), findsNothing);
+    expect(find.text('Analysis stages'), findsNothing);
+    expect(find.textContaining('HTTP status:'), findsNothing);
+    for (final word in ['Safe', 'Malicious', 'Confirmed phishing']) {
       expect(find.textContaining(word), findsNothing);
     }
     expect(tester.takeException(), isNull);
   });
-  for (final entry in {
-    UrlExpansionStatus.noRedirect: 'No HTTP redirect was detected.',
-    UrlExpansionStatus.timeout: 'Could not complete the check in time.',
-    UrlExpansionStatus.failed: 'An error occurred while checking the link.',
-    UrlExpansionStatus.blocked:
-        'The check was blocked by a network security restriction.',
-    UrlExpansionStatus.unsupportedPlatform:
-        'URL expansion is unavailable on this platform.',
-    UrlExpansionStatus.cancelled: 'The operation was cancelled.',
-  }.entries) {
-    testWidgets(
-      'SMS ${entry.key} is brief, with technical details initially closed',
-      (tester) async {
-        tester.view.physicalSize = const Size(800, 1600);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
-        const announced = 'https://unconfirmed.example/private';
-        final unattempted = entry.key == UrlExpansionStatus.unsupportedPlatform;
-        final noRedirect = entry.key == UrlExpansionStatus.noRedirect;
-        final reason = switch (entry.key) {
-          UrlExpansionStatus.failed => UrlExpansionFailureReason.connection,
-          UrlExpansionStatus.blocked =>
-            UrlExpansionFailureReason.forbiddenDestination,
-          UrlExpansionStatus.unsupportedPlatform =>
-            UrlExpansionFailureReason.securityPolicyUnavailable,
-          _ => null,
-        };
-        final controlled = ControlledAnalysis();
-        controlled.pending.complete(
-          SmsAnalysisResult(
-            originalText: 'SMS',
-            urls: [
-              UrlProcessingResult(
-                contentRaw: 'https://bit.ly/a',
-                normalizedUrl: 'https://bit.ly/a',
-                isUrl: true,
-                wasShortened: true,
-                expansion: UrlExpansionResult(
-                  status: entry.key,
-                  failureReason: reason,
-                  redirectCount: unattempted || noRedirect ? 0 : 1,
-                  announcedDestination: unattempted || noRedirect
-                      ? null
-                      : announced,
-                  lastHttpStatus: unattempted
-                      ? null
-                      : noRedirect
-                      ? 200
-                      : 302,
-                ),
+  for (final status in [
+    UrlExpansionStatus.noRedirect,
+    UrlExpansionStatus.timeout,
+    UrlExpansionStatus.failed,
+    UrlExpansionStatus.blocked,
+    UrlExpansionStatus.unsupportedPlatform,
+    UrlExpansionStatus.cancelled,
+  ]) {
+    testWidgets('SMS $status is brief, without technical details', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const announced = 'https://unconfirmed.example/private';
+      final unattempted = status == UrlExpansionStatus.unsupportedPlatform;
+      final noRedirect = status == UrlExpansionStatus.noRedirect;
+      final reason = switch (status) {
+        UrlExpansionStatus.failed => UrlExpansionFailureReason.connection,
+        UrlExpansionStatus.blocked =>
+          UrlExpansionFailureReason.forbiddenDestination,
+        UrlExpansionStatus.unsupportedPlatform =>
+          UrlExpansionFailureReason.securityPolicyUnavailable,
+        _ => null,
+      };
+      final controlled = ControlledAnalysis();
+      controlled.pending.complete(
+        SmsAnalysisResult(
+          originalText: 'SMS',
+          urls: [
+            UrlProcessingResult(
+              contentRaw: 'https://bit.ly/a',
+              normalizedUrl: 'https://bit.ly/a',
+              isUrl: true,
+              wasShortened: true,
+              expansion: UrlExpansionResult(
+                status: status,
+                failureReason: reason,
+                redirectCount: unattempted || noRedirect ? 0 : 1,
+                announcedDestination: unattempted || noRedirect
+                    ? null
+                    : announced,
+                lastHttpStatus: unattempted
+                    ? null
+                    : noRedirect
+                    ? 200
+                    : 302,
               ),
-            ],
-          ),
-        );
-        useCase = controlled;
-        await open(tester);
-        await analyze(tester, 'SMS');
-        expect(find.text(entry.value), findsOneWidget);
-        expect(find.text('Shortener detected.'), findsOneWidget);
-        expect(find.text('Confirmed HTTP destination:'), findsNothing);
-        expect(find.text(announced), findsNothing);
-        expect(find.textContaining('Status:'), findsNothing);
-        expect(find.textContaining('HTTP status:'), findsNothing);
-        expect(find.textContaining('Reason:'), findsNothing);
-        await tester.ensureVisible(find.text('Processing details'));
-        await tester.tap(find.text('Processing details'));
-        await tester.pumpAndSettle();
-        expect(find.textContaining('Status:'), findsOneWidget);
-        expect(
-          find.textContaining('Reason:'),
-          reason == null ? findsNothing : findsOneWidget,
-        );
-        expect(
-          find.textContaining('HTTP status:'),
-          unattempted ? findsNothing : findsOneWidget,
-        );
-        expect(find.text(announced), findsNothing);
-        expect(tester.takeException(), isNull);
-      },
-    );
+            ),
+          ],
+        ),
+      );
+      useCase = controlled;
+      await open(tester);
+      await analyze(tester, 'SMS');
+      expect(
+        find.text('The final destination could not be verified.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('The destination check was blocked for security reasons.'),
+        status == UrlExpansionStatus.blocked ? findsOneWidget : findsNothing,
+      );
+      expect(find.text('Link blocked'), findsNothing);
+      expect(find.text('Final destination'), findsNothing);
+      expect(find.text(announced), findsNothing);
+      expect(find.textContaining('Status:'), findsNothing);
+      expect(find.textContaining('HTTP status:'), findsNothing);
+      expect(find.textContaining('Reason:'), findsNothing);
+      expect(find.text('Processing details'), findsNothing);
+      expect(find.text('Analysis stages'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
   }
 
   for (final hasResult in [false, true]) {
@@ -276,22 +259,9 @@ void main() {
         useCase = controlled;
         await open(tester);
         await analyze(tester, 'SMS');
-        expect(find.text('Confirmed HTTP destination:'), findsNothing);
-        expect(
-          find.text('Processing details'),
-          hasResult ? findsOneWidget : findsNothing,
-        );
-        if (hasResult) {
-          await tester.ensureVisible(find.text('Processing details'));
-          await tester.pumpAndSettle();
-          await tester.tap(find.text('Processing details'));
-          await tester.pumpAndSettle();
-          expect(
-            find.text('Status: Expansion not requested'),
-            findsOneWidget,
-          );
-          expect(find.textContaining('Redirects:'), findsNothing);
-        }
+        expect(find.text('Final destination'), findsNothing);
+        expect(find.text('Processing details'), findsNothing);
+        expect(find.textContaining('Redirects:'), findsNothing);
       },
     );
   }
@@ -340,8 +310,10 @@ void main() {
       isA<SmishingLoading>(),
     );
     expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+    expect(find.text('Analyzing message'), findsOneWidget);
     controlled.pending.completeError(Exception('private detail'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    expect(find.text('Analyzing message'), findsNothing);
     expect(
       find.text('Could not analyze the SMS. Please try again.'),
       findsOneWidget,

@@ -241,14 +241,17 @@ void main() {
       );
       final before = bloc.state as ScannerSuccessState;
       expect(before.riskEvaluation.level, RiskLevel.red);
-      expect(find.text('CONFIRMED THREAT BLOCKED (IOC)'), findsOneWidget);
+      expect(find.text('Threat detected'), findsOneWidget);
+      expect(find.text('This link matches a known threat.'), findsOneWidget);
+      expect(find.text('Link blocked'), findsOneWidget);
       expect(find.text('Open link'), findsNothing);
       await tap(tester, find.text('Report Threat'));
       expect(formValues(tester), [url, '']);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(bloc.state, same(before));
-      expect(find.text('CONFIRMED THREAT BLOCKED (IOC)'), findsOneWidget);
+      expect(find.text('Threat detected'), findsOneWidget);
+      expect(find.text('Link blocked'), findsOneWidget);
       expect(find.text('Open link'), findsNothing);
       expect(repository.submissions, 0);
     },

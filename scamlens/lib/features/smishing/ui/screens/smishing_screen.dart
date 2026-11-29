@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:scamlens/components/url_expansion_details.dart';
+import 'package:scamlens/components/detected_links.dart';
 import 'package:scamlens/features/smishing/ui/bloc/smishing_bloc.dart';
 import 'package:scamlens/features/threat_report/ui/widgets/report_threat_button.dart';
 import 'package:scamlens/theme/app_theme.dart';
 import 'package:scamlens/components/risk_traffic_light.dart';
 import 'package:scamlens/components/analysis_progress_view.dart';
-import 'package:scamlens/components/ioc_threat_banner.dart';
 
 class SmishingScreen extends StatefulWidget {
   const SmishingScreen({super.key});
@@ -64,11 +63,16 @@ class _SmishingScreenState extends State<SmishingScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('SMS Links')),
       body: SafeArea(
-        child: BlocBuilder<SmishingBloc, SmishingState>(
-          builder: (context, state) {
-            final loading = state is SmishingLoading;
+        child: AnalysisProgressBuilder<SmishingBloc, SmishingState>(
+          title: 'Analyzing message',
+          runningProgress: (state) =>
+              state is SmishingLoading ? state.progress : null,
+          successProgress: (state) =>
+              state is SmishingSuccess ? state.progress : null,
+          builder: (context, state, progress) {
+            final loading = progress != null;
             final offeredReportUrls = <String>{};
-            return ListView(
+            final content = ListView(
               padding: const EdgeInsets.all(24),
               children: [
                 const Icon(
@@ -126,22 +130,14 @@ class _SmishingScreenState extends State<SmishingScreen> {
                         },
                   child: const Text('Analyze links'),
                 ),
-                if (state is SmishingLoading) ...[
-                  const SizedBox(height: 24),
-                  AnalysisProgressView(progress: state.progress),
-                ],
                 if (state is SmishingError) ...[
                   const SizedBox(height: 20),
                   Text(
                     state.errorMessage,
                     style: const TextStyle(color: AppColors.error),
                   ),
-                  AnalysisProgressView(
-                    progress: state.progress,
-                    running: false,
-                  ),
                 ],
-                if (state is SmishingSuccess) ...[
+                if (!loading && state is SmishingSuccess) ...[
                   const SizedBox(height: 20),
                   Text(
                     state.result.urls.isEmpty
@@ -161,48 +157,47 @@ class _SmishingScreenState extends State<SmishingScreen> {
                               style: const TextStyle(color: AppColors.primary),
                             ),
                             const SizedBox(height: 8),
-                            const Text('Detected:'),
-                            SelectableText(url.contentRaw),
-                            const SizedBox(height: 8),
-                            const Text('Normalized URL:'),
-                            SelectableText(url.normalizedUrl),
-                            if (url.wasShortened) ...[
-                              const SizedBox(height: 8),
-                              const Text('Shortener detected.'),
-                            ],
-                            if (url.expansion?.verifiedDestination
-                                case final destination?) ...[
-                              const SizedBox(height: 8),
-                              const Text('Confirmed HTTP destination:'),
-                              SelectableText(destination),
-                            ],
-                            IocThreatBanner(iocCheck: url.iocCheck),
                             RiskTrafficLight(
                               evaluation: state.result.riskEvaluations[index],
+                              iocCheck: url.iocCheck,
+                              expansion: url.expansion,
+                              wasShortened: url.wasShortened,
                             ),
+                            const SizedBox(height: 12),
+                            DetectedLinks(result: url),
                             if (reportableSourceUrl(url) case final source?)
                               if (offeredReportUrls.add(url.normalizedUrl))
                                 ReportThreatButton(
                                   url: source,
                                   message: state.result.originalText,
                                 ),
-
-                            UrlExpansionDetails(expansion: url.expansion),
                           ],
                         ),
                       ),
                     ),
                 ],
-                if (state is SmishingSuccess)
-                  AnalysisProgressView(
-                    progress: state.progress,
-                    running: false,
-                  ),
-                if (state is! SmishingInitial)
+                if (!loading && state is! SmishingInitial)
                   TextButton(
                     onPressed: _reset,
                     child: const Text('Analyze another SMS'),
                   ),
+              ],
+            );
+            return Column(
+              children: [
+                Expanded(child: content),
+                if (progress != null) ...[
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+                      child: progress,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _reset,
+                    child: const Text('Analyze another SMS'),
+                  ),
+                ],
               ],
             );
           },

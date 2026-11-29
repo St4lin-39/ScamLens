@@ -1,115 +1,236 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../shared/analysis_progress/domain/analysis_progress.dart';
+import '../shared/analysis_progress/presentation/analysis_job.dart';
 import '../theme/app_theme.dart';
 
-class AnalysisProgressView extends StatelessWidget {
-  final AnalysisProgressSnapshot progress;
-  final bool running;
-  const AnalysisProgressView({
+const analysisStageMinimumDuration = Duration(milliseconds: 500);
+
+/// Presents each observed stage in arrival order while the bloc keeps working.
+class AnalysisProgressBuilder<B extends StateStreamable<S>, S>
+    extends StatefulWidget {
+  final String title;
+  final AnalysisProgressSnapshot? Function(S) runningProgress;
+  final AnalysisProgressSnapshot? Function(S) successProgress;
+  final Widget Function(BuildContext, S, Widget?) builder;
+
+  const AnalysisProgressBuilder({
     super.key,
-    required this.progress,
-    this.running = true,
+    required this.title,
+    required this.runningProgress,
+    required this.successProgress,
+    required this.builder,
   });
 
-  static String label(AnalysisStage stage) => switch (stage) {
-    AnalysisStage.extractLinks => 'Extracting SMS links',
-    AnalysisStage.normalizeUrl => 'Recognizing and normalizing URL',
-    AnalysisStage.expandShortener => 'Checking shortener destination',
-    AnalysisStage.brandCheck => 'Evaluating possible brand impersonation',
-    AnalysisStage.iocCheck => 'Checking confirmed threat indicators (IOCs)',
-    AnalysisStage.evaluateRisk =>
-      'Applying local heuristics and calculating risk',
-    AnalysisStage.prepareResult => 'Preparing result',
-  };
+  @override
+  State<AnalysisProgressBuilder<B, S>> createState() =>
+      _AnalysisProgressBuilderState<B, S>();
+}
 
-  static String reason(AnalysisProgressReason? reason) => switch (reason) {
-    AnalysisProgressReason.timeout => 'Timed out',
-    AnalysisProgressReason.blocked => 'Blocked by security policy',
-    AnalysisProgressReason.cancelled => 'Operation cancelled',
-    AnalysisProgressReason.unsupportedPlatform =>
-      'Unavailable on this platform',
-    AnalysisProgressReason.catalogUnavailable => 'Catalog unavailable',
-    AnalysisProgressReason.catalogStale => 'Stale catalog',
-    AnalysisProgressReason.catalogUnknown => 'Unknown catalog availability',
-    AnalysisProgressReason.notApplicable => 'Not applicable',
-    AnalysisProgressReason.notConfigured => 'Check not configured',
-    AnalysisProgressReason.error => 'Operation failed',
-    null => '',
-  };
+class _AnalysisProgressBuilderState<B extends StateStreamable<S>, S>
+    extends State<AnalysisProgressBuilder<B, S>> {
+  final _stages = <AnalysisProgress>[];
+  final _seen = <(AnalysisStage, int?)>{};
+  int _current = -1;
+  int _revision = 0;
+  Timer? _minimum;
+  bool _holdingStage = false;
+  bool _succeeded = false;
 
-  Widget _row(AnalysisProgress event, {bool includeLink = false}) {
-    final (icon, status) = switch (event.status) {
-      AnalysisStageStatus.active => (Icons.hourglass_top, 'In progress'),
-      AnalysisStageStatus.completed => (
-        Icons.check_circle_outline,
-        'Completed',
-      ),
-      AnalysisStageStatus.skipped => (Icons.skip_next_outlined, 'Skipped'),
-      AnalysisStageStatus.failed => (Icons.error_outline, 'Failed'),
-      AnalysisStageStatus.unavailable => (Icons.block, 'Unavailable'),
-    };
-    final prefix = includeLink && event.linkIndex != null
-        ? 'Unique link ${event.linkIndex} of ${event.linkTotal}: '
-        : '';
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 18, color: AppColors.textSecondary),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              '$prefix${label(event.stage)} · $status'
-              '${event.reason == null ? '' : ': ${reason(event.reason)}'}',
-            ),
-          ),
-        ],
-      ),
-    );
+  @override
+  void initState() {
+    super.initState();
+    _observe(context.read<B>().state);
+  }
+
+  void _clear() {
+    _revision++;
+    _minimum?.cancel();
+    _minimum = null;
+    _holdingStage = false;
+    _succeeded = false;
+    _current = -1;
+    _stages.clear();
+    _seen.clear();
+  }
+
+  void _observe(S state) {
+    final running = widget.runningProgress(state);
+    final success = widget.successProgress(state);
+    if (running?.stages.isEmpty == true ||
+        (running == null && success == null)) {
+      _clear();
+    }
+    _succeeded = success != null;
+    final progress = running ?? success;
+    if (progress == null) return;
+    final stages = progress is ObservedAnalysisProgress
+        ? progress.visibleStages
+        : progress.stages.where(isVisibleAnalysisStage);
+    for (final event in stages) {
+      if (_seen.add((event.stage, event.linkIndex))) {
+        _stages.add(event);
+      }
+    }
+    _advance();
+  }
+
+  void _advance() {
+    if (_holdingStage || _current + 1 >= _stages.length) return;
+    _current++;
+    _holdingStage = true;
+    final revision = _revision;
+    // Start the minimum after the frame that first renders this stage.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || revision != _revision) return;
+      _minimum = Timer(analysisStageMinimumDuration, () {
+        setState(() {
+          _minimum = null;
+          _holdingStage = false;
+          _advance();
+        });
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _clear();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!running && progress.stages.isEmpty) return const SizedBox.shrink();
-    final linked = progress.stages.where((e) => e.linkIndex != null);
-    final current = linked.isEmpty ? null : linked.last;
-    final rows = progress.stages.where(
-      (e) => e.linkIndex == null || e.linkIndex == current?.linkIndex,
+    return BlocConsumer<B, S>(
+      listener: (_, state) => _observe(state),
+      builder: (context, state) {
+        final showProgress =
+            widget.runningProgress(state) != null ||
+            (_succeeded && _holdingStage);
+        return widget.builder(
+          context,
+          state,
+          showProgress
+              ? AnalysisProgressView(
+                  title: widget.title,
+                  progress: AnalysisProgressSnapshot(_stages),
+                  currentStepIndex: _current,
+                )
+              : null,
+        );
+      },
     );
-    final unavailable = progress.stages.any(
-      (e) => e.reason == AnalysisProgressReason.unsupportedPlatform,
-    );
-    return Material(
-      type: MaterialType.transparency,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (running) ...[
+  }
+}
+
+class AnalysisProgressView extends StatelessWidget {
+  final String title;
+  final AnalysisProgressSnapshot progress;
+  final int? currentStepIndex;
+
+  const AnalysisProgressView({
+    super.key,
+    required this.title,
+    required this.progress,
+    this.currentStepIndex,
+  });
+
+  static String _label(AnalysisStage stage, {required bool sms}) =>
+      switch (stage) {
+        AnalysisStage.extractLinks => 'Detecting links',
+        AnalysisStage.normalizeUrl =>
+          sms ? 'Processing URL' : 'Checking QR content',
+        AnalysisStage.expandShortener => 'Checking redirects',
+        AnalysisStage.brandCheck => 'Checking for impersonation',
+        AnalysisStage.iocCheck => 'Checking threat indicators',
+        AnalysisStage.evaluateRisk => 'Evaluating risk',
+        AnalysisStage.prepareResult => 'Preparing result',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final steps = [
+      for (final event in progress.stages)
+        if (isVisibleAnalysisStage(event)) event,
+    ];
+    final sms = steps.any((event) => event.stage == AnalysisStage.extractLinks);
+    final current = currentStepIndex ?? steps.length - 1;
+    final stage = current < 0 ? null : steps[current];
+    final fraction = current < 0 ? null : current / steps.length;
+    final theme = Theme.of(context).textTheme;
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 320),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox.square(
+              dimension: 48,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  CircularProgressIndicator(
+                    strokeWidth: 3,
+                    color: AppColors.accentCyan,
+                    backgroundColor: AppColors.border,
+                    strokeCap: StrokeCap.round,
+                  ),
+                  Icon(
+                    Icons.shield_outlined,
+                    color: AppColors.primary,
+                    size: 22,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(title, style: theme.titleMedium, textAlign: TextAlign.center),
+            const SizedBox(height: 6),
             Semantics(
               liveRegion: true,
-              child: const Text('Analysis in progress'),
+              child: Column(
+                children: [
+                  if (current >= 0)
+                    Text(
+                      'Step ${current + 1} of ${steps.length}',
+                      style: const TextStyle(color: AppColors.accentCyan),
+                    ),
+                  Text(
+                    stage == null
+                        ? 'Starting analysis'
+                        : _label(stage.stage, sms: sms),
+                    textAlign: TextAlign.center,
+                  ),
+                  if (stage?.linkIndex case final link?)
+                    Text(
+                      'Unique link $link of ${stage!.linkTotal}',
+                      style: const TextStyle(color: AppColors.textSecondary),
+                    ),
+                ],
+              ),
             ),
-            if (current != null)
-              Text('Unique link ${current.linkIndex} of ${current.linkTotal}'),
-            if (progress.stages.isEmpty)
-              const Text('Waiting for analysis observations...'),
-            for (final event in rows) _row(event),
-          ] else
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: const Text('Analysis stages'),
-              children: [
-                for (final event in progress.stages)
-                  _row(event, includeLink: true),
-              ],
+            if (fraction != null) ...[
+              const SizedBox(height: 10),
+              LinearProgressIndicator(
+                value: fraction,
+                minHeight: 4,
+                borderRadius: BorderRadius.circular(2),
+                color: AppColors.primary,
+                backgroundColor: AppColors.border,
+              ),
+            ],
+            const SizedBox(height: 8),
+            Text(
+              'Please wait while we check for potential threats.',
+              textAlign: TextAlign.center,
+              style: theme.bodySmall?.copyWith(color: AppColors.textSecondary),
             ),
-          if (unavailable)
-            const Text(
-              'Shortener verification is unavailable on this platform.',
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

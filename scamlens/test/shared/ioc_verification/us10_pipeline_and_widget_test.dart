@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:scamlens/components/ioc_threat_banner.dart';
 import 'package:scamlens/components/risk_traffic_light.dart';
 import 'package:scamlens/shared/analysis_progress/domain/analysis_progress.dart';
 import 'package:scamlens/shared/ioc_verification/domain/entities/indicator_of_compromise.dart';
@@ -92,78 +91,82 @@ void main() {
     );
   });
 
-  testWidgets('IocThreatBanner and RiskTrafficLight render confirmed IOC block and prevent URL launch', (tester) async {
-    final ioc = IndicatorOfCompromise(
-      id: 'gsb-1',
-      type: IocType.url,
-      value: 'https://testsafebrowsing.appspot.com/s/phishing.html',
-      attackType: 'PHISHING (SOCIAL_ENGINEERING)',
-      detectionSource: 'GOOGLE_SAFE_BROWSING',
-      active: true,
-      createdIn: DateTime.utc(2026, 11, 26),
-    );
+  testWidgets(
+    'RiskTrafficLight renders a confirmed threat and prevents URL launch',
+    (tester) async {
+      final ioc = IndicatorOfCompromise(
+        id: 'gsb-1',
+        type: IocType.url,
+        value: 'https://testsafebrowsing.appspot.com/s/phishing.html',
+        attackType: 'PHISHING (SOCIAL_ENGINEERING)',
+        detectionSource: 'GOOGLE_SAFE_BROWSING',
+        active: true,
+        createdIn: DateTime.utc(2026, 11, 26),
+      );
 
-    final iocResult = IocCheckResult(
-      status: IocCheckStatus.matched,
-      sourceAvailability: IocSourceAvailability.available,
-      matchedIoc: ioc,
-      matchedCandidate: ioc.value,
-      heuristicDetail: const IocHeuristicDetail(
-        ruleName: 'CONFIRMED_IOC_MATCH',
-        result: 'CONFIRMED_THREAT',
-        assignedRiskWeight: 100,
-        technicalEvidence:
-            'Matched confirmed URL indicator classified as PHISHING.',
-      ),
-    );
-
-    final risk = RiskEvaluationResult(
-      level: RiskLevel.red,
-      evidences: [
-        RiskEvidence(
-          id: RiskEvidenceId.confirmedIoc,
-          severity: EvidenceSeverity.high,
-          justification:
+      final iocResult = IocCheckResult(
+        status: IocCheckStatus.matched,
+        sourceAvailability: IocSourceAvailability.available,
+        matchedIoc: ioc,
+        matchedCandidate: ioc.value,
+        heuristicDetail: const IocHeuristicDetail(
+          ruleName: 'CONFIRMED_IOC_MATCH',
+          result: 'CONFIRMED_THREAT',
+          assignedRiskWeight: 100,
+          technicalEvidence:
               'Matched confirmed URL indicator classified as PHISHING.',
-          subject: ioc.value,
         ),
-      ],
-      completeness: RiskAnalysisCompleteness.complete,
-      uncertaintyReasons: const [],
-      evaluatedUrl: ioc.value,
-    );
+      );
 
-    var launched = false;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildTheme(),
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: Column(
-              children: [
-                IocThreatBanner(iocCheck: iocResult),
-                RiskTrafficLight(
-                  evaluation: risk,
-                  onOpenUrl: (_) => launched = true,
-                ),
-              ],
+      final risk = RiskEvaluationResult(
+        level: RiskLevel.red,
+        evidences: [
+          RiskEvidence(
+            id: RiskEvidenceId.confirmedIoc,
+            severity: EvidenceSeverity.high,
+            justification:
+                'Matched confirmed URL indicator classified as PHISHING.',
+            subject: ioc.value,
+          ),
+        ],
+        completeness: RiskAnalysisCompleteness.complete,
+        uncertaintyReasons: const [],
+        evaluatedUrl: ioc.value,
+      );
+
+      var launched = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: RiskTrafficLight(
+                evaluation: risk,
+                iocCheck: iocResult,
+                onOpenUrl: (_) => launched = true,
+              ),
             ),
           ),
         ),
-      ),
-    );
+      );
 
-    expect(find.text('CONFIRMED THREAT BLOCKED (IOC)'), findsOneWidget);
-    expect(find.text('GOOGLE_SAFE_BROWSING'), findsOneWidget);
-    expect(find.text('Red · Confirmed malicious threat'), findsOneWidget);
-    expect(
-      find.text(
-        'Direct opening blocked: matched a confirmed indicator of compromise (IOC).',
-      ),
-      findsOneWidget,
-    );
+      expect(find.text('Threat detected'), findsOneWidget);
+      expect(find.text('This link matches a known threat.'), findsOneWidget);
+      expect(
+        find.text('Do not open it or share personal information.'),
+        findsOneWidget,
+      );
+      expect(find.text('Link blocked'), findsOneWidget);
+      expect(find.text('GOOGLE_SAFE_BROWSING'), findsNothing);
+      expect(find.textContaining('classified as PHISHING'), findsNothing);
+      expect(find.text(ioc.value), findsNothing);
+      expect(
+        tester.widget<OutlinedButton>(find.byType(OutlinedButton)).onPressed,
+        isNull,
+      );
 
-    await tester.tap(find.text('Open link'));
-    expect(launched, isFalse);
-  });
+      await tester.tap(find.text('Open link'));
+      expect(launched, isFalse);
+    },
+  );
 }

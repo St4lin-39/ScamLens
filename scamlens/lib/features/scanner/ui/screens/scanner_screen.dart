@@ -4,13 +4,12 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:scamlens/components/error_message.dart';
 import 'package:scamlens/components/primary_button.dart';
 import 'package:scamlens/components/scamlens_header.dart';
-import 'package:scamlens/components/url_expansion_details.dart';
+import 'package:scamlens/components/detected_links.dart';
 import 'package:scamlens/features/scanner/ui/bloc/scanner_bloc.dart';
 import 'package:scamlens/features/threat_report/ui/widgets/report_threat_button.dart';
 import 'package:scamlens/theme/app_theme.dart';
 import 'package:scamlens/components/risk_traffic_light.dart';
 import 'package:scamlens/components/analysis_progress_view.dart';
-import 'package:scamlens/components/ioc_threat_banner.dart';
 
 class ScannerScreen extends StatefulWidget {
   const ScannerScreen({super.key});
@@ -43,11 +42,13 @@ class _ScannerScreenState extends State<ScannerScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('Secure QR Scanner')),
       body: SafeArea(
-        child: BlocConsumer<ScannerBloc, ScannerState>(
-          listener: (context, state) {
-            // BLoC manages state without abruptly pausing camera hardware
-          },
-          builder: (context, state) {
+        child: AnalysisProgressBuilder<ScannerBloc, ScannerState>(
+          title: 'Analyzing QR code',
+          runningProgress: (state) =>
+              state is ScannerProcessingState ? state.progress : null,
+          successProgress: (state) =>
+              state is ScannerSuccessState ? state.progress : null,
+          builder: (context, state, progress) {
             return Column(
               children: [
                 const Padding(
@@ -55,7 +56,10 @@ class _ScannerScreenState extends State<ScannerScreen> {
                   child: ScamLensHeader(showProtectedBadge: true),
                 ),
                 Expanded(flex: 3, child: _buildViewfinder(context, state)),
-                Expanded(flex: 2, child: _buildResultCard(context, state)),
+                Expanded(
+                  flex: 2,
+                  child: _buildResultCard(context, state, progress),
+                ),
               ],
             );
           },
@@ -169,14 +173,27 @@ class _ScannerScreenState extends State<ScannerScreen> {
     );
   }
 
-  Widget _buildResultCard(BuildContext context, ScannerState state) {
+  Widget _buildResultCard(
+    BuildContext context,
+    ScannerState state,
+    Widget? progress,
+  ) {
+    const decoration = BoxDecoration(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    );
+    if (progress != null) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        decoration: decoration,
+        child: Center(child: SingleChildScrollView(child: progress)),
+      );
+    }
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(24),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      decoration: decoration,
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -229,10 +246,6 @@ class _ScannerScreenState extends State<ScannerScreen> {
               ),
             ],
 
-            if (state is ScannerProcessingState) ...[
-              AnalysisProgressView(progress: state.progress),
-            ],
-
             if (state is ScannerSuccessState) ...[
               Row(
                 children: [
@@ -252,38 +265,6 @@ class _ScannerScreenState extends State<ScannerScreen> {
                       letterSpacing: 0.8,
                     ),
                   ),
-                  const Spacer(),
-                  if (state.wasShortened)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.warningYellow.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppColors.warningYellow),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.warning_amber_rounded,
-                            size: 12,
-                            color: AppColors.warningYellow,
-                          ),
-                          SizedBox(width: 4),
-                          Text(
-                            'SHORTENER DETECTED',
-                            style: TextStyle(
-                              color: AppColors.warningYellow,
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -299,78 +280,30 @@ class _ScannerScreenState extends State<ScannerScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Detected QR content:',
-                      style: TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 11,
+                    if (state.isUrl) ...[
+                      RiskTrafficLight(
+                        evaluation: state.riskEvaluation,
+                        iocCheck: state.result.iocCheck,
+                        expansion: state.result.expansion,
+                        wasShortened: state.wasShortened,
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    SelectableText(
-                      state.contentRaw,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 13,
-                        fontFamily: 'monospace',
-                      ),
-                    ),
-                    if (state.wasShortened) ...[
-                      const Divider(height: 18, color: AppColors.border),
-                      const Text(
-                        'Normalized URL:',
-                        style: TextStyle(
-                          color: AppColors.accentCyan,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 12),
+                      DetectedLinks(result: state.result),
+                    ] else
                       SelectableText(
-                        state.normalizedUrl,
+                        state.contentRaw,
                         style: const TextStyle(
-                          color: AppColors.accentCyan,
+                          color: AppColors.textPrimary,
                           fontSize: 13,
                           fontFamily: 'monospace',
-                          fontWeight: FontWeight.bold,
                         ),
                       ),
-                    ],
-                    if (state.result.expansion?.verifiedDestination
-                        case final destination?) ...[
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Confirmed HTTP destination:',
-                        style: TextStyle(
-                          color: AppColors.accentCyan,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      SelectableText(
-                        destination,
-                        style: const TextStyle(
-                          color: AppColors.accentCyan,
-                          fontSize: 13,
-                          fontFamily: 'monospace',
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                    if (state.isUrl)
-                      IocThreatBanner(iocCheck: state.result.iocCheck),
-                    if (state.isUrl)
-                      RiskTrafficLight(evaluation: state.riskEvaluation),
                     if (reportableSourceUrl(state.result) case final url?)
                       ReportThreatButton(url: url),
-                    if (state.isUrl)
-                      UrlExpansionDetails(expansion: state.result.expansion),
                   ],
                 ),
               ),
               const SizedBox(height: 16),
-              AnalysisProgressView(progress: state.progress, running: false),
               PrimaryButton(
                 label: 'Scan another QR',
                 onPressed: () {
@@ -381,7 +314,6 @@ class _ScannerScreenState extends State<ScannerScreen> {
 
             if (state is ScannerErrorState) ...[
               ErrorMessage(message: state.errorMessage),
-              AnalysisProgressView(progress: state.progress, running: false),
               const SizedBox(height: 12),
               PrimaryButton(
                 label: 'Retry',
