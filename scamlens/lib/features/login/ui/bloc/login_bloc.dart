@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:scamlens/features/auth/domain/auth_failure.dart';
 import 'package:scamlens/features/auth/domain/entities/profile.dart';
 import 'package:scamlens/features/auth/domain/usescases/login_usecase.dart';
 
@@ -62,11 +63,14 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
         password: event.password,
       );
       emit(state.copyWith(status: LoginStatus.success, profile: profile));
-    } catch (e) {
-      emit(state.copyWith(
-        status: LoginStatus.failure,
-        errorMessage: e.toString(),
-      ));
+    } catch (error) {
+      final message = switch (error) {
+        AuthFailure.invalidCredentials => 'Invalid login credentials',
+        AuthFailure.emailNotConfirmed => 'Email not confirmed',
+        AuthFailure.sessionRequired => 'No authenticated user',
+        _ => 'Unable to sign in. Please try again.',
+      };
+      emit(state.copyWith(status: LoginStatus.failure, errorMessage: message));
     }
   }
 }

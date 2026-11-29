@@ -1,20 +1,6 @@
 import 'package:scamlens/shared/url_risk/domain/entities/risk_evaluation_result.dart';
 
-enum ScanSource {
-  qr,
-  sms;
-
-  static ScanSource fromCode(String raw) => switch (raw.trim().toUpperCase()) {
-    'QR' => ScanSource.qr,
-    'SMS' => ScanSource.sms,
-    _ => ScanSource.qr,
-  };
-
-  String get dbCode => switch (this) {
-    ScanSource.qr => 'QR',
-    ScanSource.sms => 'SMS',
-  };
-}
+enum ScanSource { qr, sms }
 
 enum HistoryRiskFilter {
   all,
@@ -74,19 +60,6 @@ class ScanHistoryEntry {
     required this.processingTimeMs,
     Iterable<HeuristicRuleRecord> heuristics = const [],
   }) : heuristics = List.unmodifiable(heuristics);
-
-  static RiskLevel semaphoreFromCode(String raw) =>
-      switch (raw.trim().toUpperCase()) {
-        'GREEN' => RiskLevel.green,
-        'RED' => RiskLevel.red,
-        _ => RiskLevel.yellow,
-      };
-
-  static String semaphoreToCode(RiskLevel level) => switch (level) {
-    RiskLevel.green => 'GREEN',
-    RiskLevel.yellow => 'YELLOW',
-    RiskLevel.red => 'RED',
-  };
 }
 
 class ScanRecordDraft {

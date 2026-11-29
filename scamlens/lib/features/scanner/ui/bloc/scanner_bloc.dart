@@ -193,7 +193,7 @@ class ScannerBloc extends Bloc<ScannerEvent, ScannerState> {
               result: result,
               riskEvaluation: risk,
             );
-            if (recordScanHistoryUseCase != null && result.isUrl) {
+            if (recordScanHistoryUseCase != null) {
               unawaited(
                 recordScanHistoryUseCase!(
                   source: ScanSource.qr,

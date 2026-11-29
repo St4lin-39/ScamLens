@@ -18,11 +18,11 @@ class SupabaseScanHistoryDatasource {
     final id = await client.rpc(
       'record_scan_with_details',
       params: <String, dynamic>{
-        'p_source': draft.source.dbCode,
+        'p_source': ScanHistoryEntryModel.sourceToCode(draft.source),
         'p_content_raw': draft.contentRaw,
         'p_normalized_url': draft.normalizedUrl,
         'p_extracted_domain': draft.extractedDomain,
-        'p_semaphore': ScanHistoryEntry.semaphoreToCode(draft.semaphore),
+        'p_semaphore': ScanHistoryEntryModel.semaphoreToCode(draft.semaphore),
         'p_risk_score': draft.riskScore,
         'p_user_message': draft.userMessage,
         'p_processing_time_ms': draft.processingTimeMs,

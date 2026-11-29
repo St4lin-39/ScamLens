@@ -21,6 +21,7 @@ import 'package:scamlens/features/threat_report/domain/entities/threat_report.da
 import 'package:scamlens/features/threat_report/domain/repositories/threat_report_evidence_repository.dart';
 import 'package:scamlens/features/threat_report/domain/repositories/threat_report_repository.dart';
 import 'package:scamlens/features/threat_report/domain/usecases/get_my_reports_usecase.dart';
+import 'package:scamlens/features/threat_report/domain/usecases/send_threat_report_usecase.dart';
 import 'package:scamlens/features/threat_report/domain/usecases/submit_threat_report_usecase.dart';
 import 'package:scamlens/features/threat_report/domain/usecases/upload_threat_report_evidence_usecase.dart';
 import 'package:scamlens/features/threat_report/ui/bloc/threat_report_bloc.dart';
@@ -52,12 +53,13 @@ void main() {
 
   ThreatReportBloc createBloc() {
     final bloc = ThreatReportBloc(
-      submitThreatReportUseCase: SubmitThreatReportUseCase(
-        repository: repository,
+      sendThreatReportUseCase: SendThreatReportUseCase(
+        submit: SubmitThreatReportUseCase(
+          repository: repository,
+        ),
+        upload: const UploadThreatReportEvidenceUseCase(repository: _UnusedStorage()),
       ),
       getMyReportsUseCase: GetMyReportsUseCase(repository),
-      uploadThreatReportEvidenceUseCase:
-          const UploadThreatReportEvidenceUseCase(repository: _UnusedStorage()),
     );
     instances.add(bloc);
     return bloc;

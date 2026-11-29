@@ -1,3 +1,4 @@
+import 'package:scamlens/features/auth/domain/auth_failure.dart';
 import 'package:scamlens/features/auth/domain/entities/profile.dart';
 import 'package:scamlens/features/auth/domain/repositories/auth_repository.dart';
 import 'package:scamlens/features/auth/domain/repositories/profile_repository.dart';
@@ -11,7 +12,7 @@ class GetProfileUseCase {
   Future<Profile> call([String? id]) async {
     final userId = id ?? authRepository.getCurrentUserId();
     if (userId == null) {
-      throw Exception('No authenticated user');
+      throw AuthFailure.sessionRequired;
     }
     return repository.getProfile(userId);
   }

@@ -258,7 +258,7 @@ class _HistoryEntryCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          entry.source.dbCode,
+                          entry.source.name.toUpperCase(),
                           style: const TextStyle(
                             color: AppColors.accentCyan,
                             fontSize: 11,

@@ -5,8 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../domain/entities/threat_report.dart';
 import '../../domain/threat_report_exceptions.dart';
 import '../../domain/usecases/get_my_reports_usecase.dart';
-import '../../domain/usecases/submit_threat_report_usecase.dart';
-import '../../domain/usecases/upload_threat_report_evidence_usecase.dart';
+import '../../domain/usecases/send_threat_report_usecase.dart';
 
 typedef ThreatReportBlocFactory = ThreatReportBloc Function();
 
@@ -74,15 +73,13 @@ enum ThreatReportFailure {
 }
 
 class ThreatReportBloc extends Bloc<ThreatReportEvent, ThreatReportBlocState> {
-  final SubmitThreatReportUseCase submitThreatReportUseCase;
+  final SendThreatReportUseCase sendThreatReportUseCase;
   final GetMyReportsUseCase getMyReportsUseCase;
-  final UploadThreatReportEvidenceUseCase uploadThreatReportEvidenceUseCase;
   bool _operationPending = false;
 
   ThreatReportBloc({
-    required this.submitThreatReportUseCase,
+    required this.sendThreatReportUseCase,
     required this.getMyReportsUseCase,
-    required this.uploadThreatReportEvidenceUseCase,
   }) : super(ThreatReportInitialState()) {
     on<SubmitThreatReportEvent>(_onSubmit);
     on<LoadMyThreatReportsEvent>(_onLoad);
@@ -114,40 +111,31 @@ class ThreatReportBloc extends Bloc<ThreatReportEvent, ThreatReportBlocState> {
     if (_isBusy) return;
     emit(ThreatReportSubmittingState());
 
-    var failure = ThreatReportFailure.invalidReport;
     try {
-      final report = submitThreatReportUseCase.prepare(
+      final result = await sendThreatReportUseCase(
         reportUrl: event.reportUrl,
         textMessage: event.textMessage,
+        evidenceBytes: event.evidenceBytes,
+        evidenceMimeType: event.evidenceMimeType,
+        isCancelled: () => emit.isDone,
       );
-      String? evidence;
-      final bytes = event.evidenceBytes;
-      if (bytes != null) {
-        failure = ThreatReportFailure.uploadFailed;
-        evidence = await uploadThreatReportEvidenceUseCase(
-          bytes: bytes,
-          mimeType: event.evidenceMimeType ?? '',
-        );
-        if (emit.isDone) return;
+      if (result != null && !emit.isDone) {
+        emit(ThreatReportSubmittedState(report: result));
       }
-
-      failure = ThreatReportFailure.submissionOutcomeUnknown;
-      final result = await submitThreatReportUseCase.submitPrepared(
-        report,
-        evidence: evidence,
-      );
-      if (!emit.isDone) emit(ThreatReportSubmittedState(report: result));
     } catch (error) {
       if (emit.isDone) return;
       final reason = switch (error) {
         ThreatReportSessionRequiredException() =>
           ThreatReportFailure.sessionRequired,
-        ThreatReportSubmissionRejected()
-            when failure == ThreatReportFailure.submissionOutcomeUnknown =>
-          ThreatReportFailure.submissionRejected,
-        ArgumentError() when failure == ThreatReportFailure.uploadFailed =>
+        ThreatReportPreparationFailure.invalidReport =>
+          ThreatReportFailure.invalidReport,
+        ThreatReportPreparationFailure.invalidEvidence =>
           ThreatReportFailure.invalidEvidence,
-        _ => failure,
+        ThreatReportPreparationFailure.uploadFailed =>
+          ThreatReportFailure.uploadFailed,
+        ThreatReportSubmissionRejected() =>
+          ThreatReportFailure.submissionRejected,
+        _ => ThreatReportFailure.submissionOutcomeUnknown,
       };
       emit(ThreatReportSubmitErrorState(reason: reason));
     }

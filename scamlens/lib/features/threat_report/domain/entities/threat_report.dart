@@ -1,18 +1,4 @@
-enum ThreatReportState {
-  pending,
-  approved,
-  rejected;
-
-  static ThreatReportState fromCode(String raw) =>
-      switch (raw.trim().toUpperCase()) {
-        'PENDING' => pending,
-        'APPROVED' => approved,
-        'REJECTED' => rejected,
-        _ => throw FormatException('Unsupported threat report state: $raw'),
-      };
-
-  String get dbCode => name.toUpperCase();
-}
+enum ThreatReportState { pending, approved, rejected }
 
 class ThreatReport {
   final String id;

@@ -6,4 +6,10 @@ class ThreatReportSessionRequiredException implements Exception {
 }
 
 /// The server rejected the insert and the report was not committed.
-abstract interface class ThreatReportSubmissionRejected implements Exception {}
+class ThreatReportSubmissionRejected implements Exception {
+  const ThreatReportSubmissionRejected();
+}
+
+class ThreatReportRequestFailed implements Exception {
+  const ThreatReportRequestFailed();
+}

@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:scamlens/features/auth/domain/auth_failure.dart';
 import 'package:scamlens/features/auth/domain/entities/profile.dart';
 import 'package:scamlens/features/auth/domain/usescases/get_profile_usecase.dart';
 import 'package:scamlens/features/auth/domain/usescases/sign_out_usecase.dart';
@@ -56,8 +57,11 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     try {
       final profile = await getProfileUseCase(event.userId);
       emit(ProfileLoadedState(profile));
-    } catch (e) {
-      emit(ProfileErrorState(e.toString()));
+    } catch (error) {
+      final message = error == AuthFailure.sessionRequired
+          ? 'No authenticated user'
+          : 'Unable to load profile. Please try again.';
+      emit(ProfileErrorState(message));
     }
   }
 
@@ -69,8 +73,8 @@ class ProfileBloc extends Bloc<ProfileEvent, ProfileState> {
     try {
       await signOutUseCase();
       emit(ProfileUnauthenticatedState());
-    } catch (e) {
-      emit(ProfileErrorState(e.toString()));
+    } catch (_) {
+      emit(ProfileErrorState('Unable to sign out. Please try again.'));
     }
   }
 }

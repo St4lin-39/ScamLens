@@ -65,11 +65,11 @@ class ScanHistoryEntryModel extends ScanHistoryEntry {
         : const <HeuristicRuleRecord>[];
 
     final semaphoreRaw = (riskMap?['semaphore'] as String?) ?? 'YELLOW';
-    final semaphore = ScanHistoryEntry.semaphoreFromCode(semaphoreRaw);
+    final semaphore = _semaphoreFromCode(semaphoreRaw);
 
     return ScanHistoryEntryModel(
       id: json['id'] as String,
-      source: ScanSource.fromCode((json['source'] as String?) ?? 'QR'),
+      source: _sourceFromCode((json['source'] as String?) ?? 'QR'),
       contentRaw: (json['content_raw'] as String?) ?? '',
       normalizedUrl: (json['normalized_url'] as String?) ?? '',
       extractedDomain: json['extracted_domain'] as String?,
@@ -86,6 +86,31 @@ class ScanHistoryEntryModel extends ScanHistoryEntry {
       heuristics: heuristics,
     );
   }
+
+  static ScanSource _sourceFromCode(String raw) =>
+      switch (raw.trim().toUpperCase()) {
+        'QR' => ScanSource.qr,
+        'SMS' => ScanSource.sms,
+        _ => ScanSource.qr,
+      };
+
+  static String sourceToCode(ScanSource source) => switch (source) {
+    ScanSource.qr => 'QR',
+    ScanSource.sms => 'SMS',
+  };
+
+  static RiskLevel _semaphoreFromCode(String raw) =>
+      switch (raw.trim().toUpperCase()) {
+        'GREEN' => RiskLevel.green,
+        'RED' => RiskLevel.red,
+        _ => RiskLevel.yellow,
+      };
+
+  static String semaphoreToCode(RiskLevel level) => switch (level) {
+    RiskLevel.green => 'GREEN',
+    RiskLevel.yellow => 'YELLOW',
+    RiskLevel.red => 'RED',
+  };
 
   static String _fallbackSummary(RiskLevel level) => switch (level) {
     RiskLevel.green => 'Recognized official domain with no local risk signals.',

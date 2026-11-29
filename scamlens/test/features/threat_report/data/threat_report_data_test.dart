@@ -43,12 +43,20 @@ void main() {
       expect(report.createdIn, DateTime.utc(2026, 11, 28, 15, 30));
     });
 
-    for (final state in ThreatReportState.values) {
-      test('maps ${state.dbCode} and preserves nullable fields', () {
-        final report = ThreatReportModel.fromJson({
-          ..._row,
-          'state': state.dbCode,
-        });
+    for (final (code, state) in const [
+      ('PENDING', ThreatReportState.pending),
+      ('APPROVED', ThreatReportState.approved),
+      ('REJECTED', ThreatReportState.rejected),
+    ]) {
+      test('maps $code and preserves nullable fields', () {
+        final report = ThreatReportModel.fromJson({..._row, 'state': code});
+        expect(
+          ThreatReportModel.fromJson({
+            ..._row,
+            'state': ' ${code.toLowerCase()} ',
+          }).state,
+          state,
+        );
 
         expect(report.state, state);
         expect(report.textMessage, isNull);
@@ -60,6 +68,18 @@ void main() {
       expect(
         () => ThreatReportModel.fromJson({..._row, 'state': 'UNKNOWN'}),
         throwsFormatException,
+      );
+    });
+
+    test('rejects absent and non-string states', () {
+      final withoutState = {..._row}..remove('state');
+      expect(
+        () => ThreatReportModel.fromJson(withoutState),
+        throwsA(isA<TypeError>()),
+      );
+      expect(
+        () => ThreatReportModel.fromJson({..._row, 'state': 123}),
+        throwsA(isA<TypeError>()),
       );
     });
 
@@ -207,23 +227,20 @@ void main() {
       expect(requests, isEmpty);
     });
 
-    test('propagates a PostgREST error for both operations', () async {
+    test('translates permission errors according to the operation', () async {
       await restoreSession();
       response = _jsonResponse({
         'code': '42501',
         'message': 'Permission denied',
       }, 403);
-      final denied = isA<PostgrestException>().having(
-        (error) => error.code,
-        'code',
-        '42501',
-      );
-
       await expectLater(
         repository.submit(reportUrl: _url),
-        throwsA(allOf(denied, isA<ThreatReportSubmissionRejected>())),
+        throwsA(isA<ThreatReportSubmissionRejected>()),
       );
-      await expectLater(repository.getMyReports(), throwsA(denied));
+      await expectLater(
+        repository.getMyReports(),
+        throwsA(isA<ThreatReportRequestFailed>()),
+      );
       expect(requests, hasLength(2));
     });
 
@@ -241,12 +258,9 @@ void main() {
         await expectLater(
           repository.submit(reportUrl: _url),
           throwsA(
-            allOf(
-              isA<PostgrestException>(),
-              confirmed
-                  ? isA<ThreatReportSubmissionRejected>()
-                  : isNot(isA<ThreatReportSubmissionRejected>()),
-            ),
+            confirmed
+                ? isA<ThreatReportSubmissionRejected>()
+                : isA<ThreatReportRequestFailed>(),
           ),
         );
         expect(requests, hasLength(1));

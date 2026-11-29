@@ -10,6 +10,7 @@ import 'package:scamlens/features/threat_report/domain/repositories/threat_repor
 import 'package:scamlens/features/threat_report/domain/repositories/threat_report_repository.dart';
 import 'package:scamlens/features/threat_report/domain/threat_report_exceptions.dart';
 import 'package:scamlens/features/threat_report/domain/usecases/get_my_reports_usecase.dart';
+import 'package:scamlens/features/threat_report/domain/usecases/send_threat_report_usecase.dart';
 import 'package:scamlens/features/threat_report/domain/usecases/submit_threat_report_usecase.dart';
 import 'package:scamlens/features/threat_report/domain/usecases/upload_threat_report_evidence_usecase.dart';
 import 'package:scamlens/features/threat_report/ui/bloc/threat_report_bloc.dart';
@@ -35,11 +36,13 @@ void main() {
 
   ThreatReportBloc createBloc() {
     final bloc = ThreatReportBloc(
-      submitThreatReportUseCase: SubmitThreatReportUseCase(repository: reports),
-      getMyReportsUseCase: GetMyReportsUseCase(reports),
-      uploadThreatReportEvidenceUseCase: UploadThreatReportEvidenceUseCase(
-        repository: storage,
+      sendThreatReportUseCase: SendThreatReportUseCase(
+        submit: SubmitThreatReportUseCase(repository: reports),
+        upload: UploadThreatReportEvidenceUseCase(
+          repository: storage,
+        ),
       ),
+      getMyReportsUseCase: GetMyReportsUseCase(reports),
     );
     blocs.add(bloc);
     return bloc;

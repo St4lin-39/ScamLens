@@ -95,7 +95,7 @@ class ScanHistoryDetailScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _metaRow('Origin', entry.source.dbCode),
+                  _metaRow('Origin', entry.source.name.toUpperCase()),
                   const Divider(height: 18, color: AppColors.border),
                   _metaRow('Evaluated at', formattedDate),
                   const Divider(height: 18, color: AppColors.border),

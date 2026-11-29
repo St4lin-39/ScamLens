@@ -1,7 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:scamlens/features/auth/domain/auth_failure.dart';
 import 'package:scamlens/features/auth/domain/entities/profile.dart';
 import 'package:scamlens/features/auth/domain/usescases/register_usecase.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 abstract class RegisterEvent {}
 
@@ -59,10 +59,14 @@ class RegisterBloc extends Bloc<RegisterEvent, RegisterState> {
       emit(RegisterSuccessState(
         profile: profile,
       ));
-    } on AuthException catch (e) {
-      emit(RegisterErrorState(errorMessage: e.message));
-    } catch (e) {
-      emit(RegisterErrorState(errorMessage: e.toString()));
+    } catch (error) {
+      final message = switch (error) {
+        AuthFailure.emailAlreadyRegistered => 'User already registered',
+        AuthFailure.weakPassword => 'Password must contain at least 6 characters.',
+        AuthFailure.sessionRequired => 'No authenticated user',
+        _ => 'User registration failed.',
+      };
+      emit(RegisterErrorState(errorMessage: message));
     }
   }
 }

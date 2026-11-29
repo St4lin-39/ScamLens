@@ -18,8 +18,16 @@ class ThreatReportModel extends ThreatReport {
       reportUrl: json['report_url'] as String,
       textMessage: json['text_message'] as String?,
       evidence: json['evidence'] as String?,
-      state: ThreatReportState.fromCode(json['state'] as String),
+      state: _stateFromCode(json['state'] as String),
       createdIn: DateTime.parse(json['created_in'] as String).toUtc(),
     );
   }
+
+  static ThreatReportState _stateFromCode(String raw) =>
+      switch (raw.trim().toUpperCase()) {
+        'PENDING' => ThreatReportState.pending,
+        'APPROVED' => ThreatReportState.approved,
+        'REJECTED' => ThreatReportState.rejected,
+        _ => throw FormatException('Unsupported threat report state: $raw'),
+      };
 }

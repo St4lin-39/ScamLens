@@ -1,3 +1,4 @@
+import 'package:scamlens/features/auth/domain/auth_failure.dart';
 import 'package:scamlens/features/auth/domain/entities/user_entity.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -21,7 +22,7 @@ class SupabaseAuthDatasource {
 
     final user = response.user;
     if (user == null) {
-      throw Exception('User registration failed.');
+      throw AuthFailure.operationFailed;
     }
 
     return UserEntity(id: user.id, email: user.email ?? email);
@@ -37,7 +38,7 @@ class SupabaseAuthDatasource {
     );
     final user = response.user;
     if (user == null) {
-      throw Exception('Invalid credentials');
+      throw AuthFailure.invalidCredentials;
     }
     return UserEntity(id: user.id, email: user.email ?? email);
   }

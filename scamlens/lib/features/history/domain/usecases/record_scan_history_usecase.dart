@@ -1,3 +1,4 @@
+import 'package:scamlens/features/smishing/domain/entities/sms_analysis_result.dart';
 import 'package:scamlens/shared/brand_impersonation/domain/services/registrable_domain_extractor.dart';
 import 'package:scamlens/shared/url_processing/domain/entities/url_processing_result.dart';
 import 'package:scamlens/shared/url_risk/domain/entities/risk_evaluation_result.dart';
@@ -49,6 +50,27 @@ class RecordScanHistoryUseCase {
     );
 
     await repository.recordScan(draft);
+  }
+
+  Future<void> recordSms({
+    required SmsAnalysisResult analysis,
+    required int processingTimeMs,
+  }) async {
+    final seen = <String>{};
+    final writes = <Future<void>>[];
+    for (var i = 0; i < analysis.urls.length; i++) {
+      final result = analysis.urls[i];
+      if (!result.isUrl || !seen.add(result.normalizedUrl)) continue;
+      writes.add(
+        call(
+          source: ScanSource.sms,
+          processingResult: result,
+          riskEvaluation: analysis.riskEvaluations[i],
+          processingTimeMs: processingTimeMs,
+        ),
+      );
+    }
+    await Future.wait(writes);
   }
 
   List<HeuristicRuleRecord> _buildHeuristics(

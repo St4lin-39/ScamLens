@@ -30,22 +30,29 @@ class SupabaseThreatReportDatasource {
       final code = error.code;
       // Permission and integrity violations abort the SQL transaction.
       if (code == '42501' || (code?.startsWith('23') ?? false)) {
-        Error.throwWithStackTrace(_RejectedInsert(error), stackTrace);
+        Error.throwWithStackTrace(
+          const ThreatReportSubmissionRejected(),
+          stackTrace,
+        );
       }
-      rethrow;
+      Error.throwWithStackTrace(const ThreatReportRequestFailed(), stackTrace);
     }
     return ThreatReportModel.fromJson(row);
   }
 
   Future<List<ThreatReportModel>> getMyReports() async {
     _requireSession();
-    final rows = await client
-        .schema('public')
-        .from('threat_report')
-        .select()
-        .order('created_in', ascending: false)
-        .order('id', ascending: false);
-    return rows.map(ThreatReportModel.fromJson).toList(growable: false);
+    try {
+      final rows = await client
+          .schema('public')
+          .from('threat_report')
+          .select()
+          .order('created_in', ascending: false)
+          .order('id', ascending: false);
+      return rows.map(ThreatReportModel.fromJson).toList(growable: false);
+    } on PostgrestException catch (_, stackTrace) {
+      Error.throwWithStackTrace(const ThreatReportRequestFailed(), stackTrace);
+    }
   }
 
   void _requireSession() {
@@ -53,15 +60,4 @@ class SupabaseThreatReportDatasource {
       throw const ThreatReportSessionRequiredException();
     }
   }
-}
-
-class _RejectedInsert extends PostgrestException
-    implements ThreatReportSubmissionRejected {
-  _RejectedInsert(PostgrestException error)
-    : super(
-        message: error.message,
-        code: error.code,
-        details: error.details,
-        hint: error.hint,
-      );
 }

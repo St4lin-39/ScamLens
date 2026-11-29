@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:scamlens/features/history/domain/entities/scan_history_entry.dart';
 import 'package:scamlens/features/history/domain/usecases/record_scan_history_usecase.dart';
 import 'package:scamlens/features/smishing/domain/entities/sms_analysis_result.dart';
 import 'package:scamlens/features/smishing/domain/usecases/analyze_sms_usecase.dart';
@@ -86,20 +85,13 @@ class SmishingBloc extends Bloc<SmishingEvent, SmishingState> {
         final stopwatch = Stopwatch()..start();
         final analysis = await analyzeSmsUseCase(event.text, onProgress: report);
         stopwatch.stop();
-        if (recordScanHistoryUseCase != null && analysis.urls.isNotEmpty) {
-          final seen = <String>{};
-          for (var i = 0; i < analysis.urls.length; i++) {
-            final urlItem = analysis.urls[i];
-            if (!urlItem.isUrl || !seen.add(urlItem.normalizedUrl)) continue;
-            unawaited(
-              recordScanHistoryUseCase!(
-                source: ScanSource.sms,
-                processingResult: urlItem,
-                riskEvaluation: analysis.riskEvaluations[i],
-                processingTimeMs: stopwatch.elapsedMilliseconds,
-              ).catchError((_) {}),
-            );
-          }
+        if (recordScanHistoryUseCase != null) {
+          unawaited(
+            recordScanHistoryUseCase!.recordSms(
+              analysis: analysis,
+              processingTimeMs: stopwatch.elapsedMilliseconds,
+            ).catchError((_) {}),
+          );
         }
         return analysis;
       }),

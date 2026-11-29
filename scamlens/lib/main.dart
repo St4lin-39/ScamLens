@@ -40,6 +40,7 @@ import 'package:scamlens/features/threat_report/data/datasources/supabase_threat
 import 'package:scamlens/features/threat_report/data/repositories/threat_report_evidence_repository_impl.dart';
 import 'package:scamlens/features/threat_report/data/repositories/threat_report_repository_impl.dart';
 import 'package:scamlens/features/threat_report/domain/usecases/get_my_reports_usecase.dart';
+import 'package:scamlens/features/threat_report/domain/usecases/send_threat_report_usecase.dart';
 import 'package:scamlens/features/threat_report/domain/usecases/submit_threat_report_usecase.dart';
 import 'package:scamlens/features/threat_report/domain/usecases/upload_threat_report_evidence_usecase.dart';
 import 'package:scamlens/features/threat_report/ui/bloc/threat_report_bloc.dart';
@@ -92,6 +93,11 @@ Future<void> main() async {
     repository: threatReportEvidenceRepository,
   );
 
+  final sendThreatReport = SendThreatReportUseCase(
+    submit: submitThreatReport,
+    upload: uploadThreatReportEvidence,
+  );
+
   runApp(
     MyApp(
       loginUseCase: loginUseCase,
@@ -99,9 +105,8 @@ Future<void> main() async {
       getProfileUseCase: getProfileUseCase,
       signOutUseCase: signOutUseCase,
       createThreatReportBloc: () => ThreatReportBloc(
-        submitThreatReportUseCase: submitThreatReport,
+        sendThreatReportUseCase: sendThreatReport,
         getMyReportsUseCase: getMyReports,
-        uploadThreatReportEvidenceUseCase: uploadThreatReportEvidence,
       ),
     ),
   );

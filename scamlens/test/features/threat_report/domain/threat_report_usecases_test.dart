@@ -203,16 +203,12 @@ void main() {
     });
   });
 
-  test('ThreatReportState maps the SQL state codes', () {
-    expect(ThreatReportState.values.map((state) => state.dbCode), [
-      'PENDING',
-      'APPROVED',
-      'REJECTED',
+  test('ThreatReportState represents the three report lifecycle states', () {
+    expect(ThreatReportState.values, [
+      ThreatReportState.pending,
+      ThreatReportState.approved,
+      ThreatReportState.rejected,
     ]);
-    for (final state in ThreatReportState.values) {
-      expect(ThreatReportState.fromCode(state.dbCode), state);
-    }
-    expect(() => ThreatReportState.fromCode('UNKNOWN'), throwsFormatException);
   });
 }
 
