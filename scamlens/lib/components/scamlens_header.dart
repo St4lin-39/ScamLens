@@ -10,21 +10,12 @@ class ScamLensHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Container(
+        Image.asset(
+          'assets/icons/app_icon_trimmed.png',
           width: 44,
           height: 44,
-          decoration: BoxDecoration(
-            color: AppColors.accentCyan.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: AppColors.accentCyan.withValues(alpha: 0.4),
-            ),
-          ),
-          child: const Icon(
-            Icons.travel_explore_rounded,
-            color: AppColors.accentCyan,
-            size: 24,
-          ),
+          fit: BoxFit.contain,
+          excludeFromSemantics: true,
         ),
         const SizedBox(width: 12),
         const Expanded(
@@ -40,7 +31,7 @@ class ScamLensHeader extends StatelessWidget {
                 ),
               ),
               Text(
-                'v1.1 • Anti-phishing shield',
+                'v3.0.0 • Anti-phishing shield',
                 style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
               ),
             ],
